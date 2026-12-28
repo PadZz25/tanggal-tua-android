@@ -19,3 +19,6 @@ Versi awal aplikasi Android (`0.1.0+1`) dengan cakupan MVP F1-F10.
 - Skema Drift (SQLite) siap kompatibel penuh dengan backup JSON versi web `schemaVersion: 1` dan `schemaVersion: 2` (termasuk tabel `goals`, `day_marks`, `budgets`, kolom `goalId`, `isSystem`, dan jadwal kiriman mingguan).
 - Aturan angka lintas versi: transaksi ber-`goalId` mengurangi saldo tanpa menambah `spentToday`, dan jadwal kiriman mingguan bergeser `+7` hari pada `rollPayday`.
 - Font Plus Jakarta Sans (TTF offline) beserta lisensi OFL dan ikon launcher maskot Receh (adaptive dan legacy).
+
+### Fixed
+- Toast `Batalkan` yang sebelumnya terus menempel sampai di-swipe karena bawaan `persist: true` pada `SnackBar` dengan tombol aksi, kini otomatis hilang setelah 3 detik.
