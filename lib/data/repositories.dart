@@ -1,0 +1,418 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+
+import '../domain/dates.dart';
+import '../domain/id.dart';
+import '../domain/models.dart';
+import '../domain/parser/keywords.dart';
+import 'database.dart';
+import 'seed.dart';
+
+TransactionRecord mapTransaction(Transaction row) {
+  return TransactionRecord(
+    id: row.id,
+    type: TransactionType.values.byName(row.type),
+    amount: row.amount,
+    categoryId: row.categoryId,
+    goalId: row.goalId,
+    note: row.note,
+    date: row.date,
+    occurredAt: row.occurredAt,
+    source: TransactionSource.values.byName(row.source),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  );
+}
+
+CategoryRecord mapCategory(Category row) {
+  final decoded = jsonDecode(row.keywordsJson);
+  final keywords = decoded is List
+      ? decoded.whereType<String>().toList()
+      : <String>[];
+  return CategoryRecord(
+    id: row.id,
+    kind: CategoryKind.values.byName(row.kind),
+    name: row.name,
+    icon: row.icon,
+    tone: row.tone,
+    keywords: keywords,
+    order: row.sortOrder,
+    isDefault: row.isDefault,
+    isSystem: row.isSystem,
+  );
+}
+
+TemplateRecord mapTemplate(Template row) {
+  return TemplateRecord(
+    id: row.id,
+    label: row.label,
+    amount: row.amount,
+    categoryId: row.categoryId,
+    order: row.sortOrder,
+    usageCount: row.usageCount,
+  );
+}
+
+AppSettings mapSettings(SettingsEntry row) {
+  final repeat = PaydayRepeat.values.firstWhere(
+    (v) => v.name == row.paydayRepeat,
+    orElse: () =>
+        row.paydayDay != null ? PaydayRepeat.monthly : PaydayRepeat.none,
+  );
+  final theme = ThemePreference.values.firstWhere(
+    (v) => v.name == row.theme,
+    orElse: () => ThemePreference.system,
+  );
+  return AppSettings(
+    id: row.id,
+    schemaVersion: row.schemaVersion,
+    hasOnboarded: row.hasOnboarded,
+    openingBalance: row.openingBalance,
+    openingDate: row.openingDate,
+    nextPayday: row.nextPayday,
+    paydayRepeat: repeat,
+    paydayDay: row.paydayDay,
+    paydayWeekday: row.paydayWeekday,
+    tanggalTuaThreshold: row.tanggalTuaThreshold,
+    theme: theme,
+    lastExportAt: row.lastExportAt,
+    reminderEnabled: row.reminderEnabled,
+    reminderTime: row.reminderTime,
+    lastCelebratedStreak: row.lastCelebratedStreak,
+    backupSnoozeUntil: row.backupSnoozeUntil,
+    iosHintDismissed: row.iosHintDismissed,
+  );
+}
+
+GoalRecord mapGoal(Goal row) {
+  return GoalRecord(
+    id: row.id,
+    name: row.name,
+    targetAmount: row.targetAmount,
+    startDate: row.startDate,
+    deadline: row.deadline,
+    status: GoalStatus.values.byName(row.status),
+    lastMilestone: row.lastMilestone,
+    createdAt: row.createdAt,
+  );
+}
+
+DayMarkRecord mapDayMark(DayMark row) {
+  return DayMarkRecord(
+    date: row.date,
+    kind: row.kind,
+    createdAt: row.createdAt,
+  );
+}
+
+BudgetRecord mapBudget(Budget row) {
+  return BudgetRecord(
+    categoryId: row.categoryId,
+    period: BudgetPeriod.values.byName(row.period),
+    amount: row.amount,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  );
+}
+
+TransactionsCompanion transactionToCompanion(TransactionRecord tx) {
+  return TransactionsCompanion.insert(
+    id: tx.id,
+    type: tx.type.name,
+    amount: tx.amount,
+    categoryId: Value(tx.categoryId),
+    goalId: Value(tx.goalId),
+    note: tx.note,
+    date: tx.date,
+    occurredAt: tx.occurredAt,
+    source: tx.source.name,
+    createdAt: tx.createdAt,
+    updatedAt: tx.updatedAt,
+  );
+}
+
+class TanggalTuaRepository {
+  TanggalTuaRepository(this.db);
+
+  final AppDatabase db;
+
+  Stream<AppSettings?> watchSettings() {
+    return (db.select(db.settingsEntries)..where((t) => t.id.equals('main')))
+        .watchSingleOrNull()
+        .map((row) => row == null ? null : mapSettings(row));
+  }
+
+  Future<AppSettings> getSettings() async {
+    final row = await (db.select(
+      db.settingsEntries,
+    )..where((t) => t.id.equals('main'))).getSingleOrNull();
+    if (row == null) {
+      final created = createDefaultSettings();
+      await db.into(db.settingsEntries).insert(settingsToCompanion(created));
+      return created;
+    }
+    return mapSettings(row);
+  }
+
+  Future<AppSettings> updateSettings(SettingsEntriesCompanion patch) async {
+    await ensureSeeded(db);
+    await (db.update(
+      db.settingsEntries,
+    )..where((t) => t.id.equals('main'))).write(patch);
+    return getSettings();
+  }
+
+  Future<AppSettings> completeOnboarding({
+    required int openingBalance,
+    required String openingDate,
+    required String nextPayday,
+    required PaydayRepeat paydayRepeat,
+    int? paydayDay,
+    int? paydayWeekday,
+    required ThemePreference theme,
+  }) {
+    return updateSettings(
+      SettingsEntriesCompanion(
+        hasOnboarded: const Value(true),
+        openingBalance: Value(openingBalance),
+        openingDate: Value(openingDate),
+        nextPayday: Value(nextPayday),
+        paydayRepeat: Value(paydayRepeat.name),
+        paydayDay: Value(paydayDay),
+        paydayWeekday: Value(paydayWeekday),
+        theme: Value(theme.name),
+      ),
+    );
+  }
+
+  Future<bool> checkAndRollPayday(String currentToday) async {
+    final settings = await getSettings();
+    if (!settings.hasOnboarded) return false;
+    final rolled = rollPayday(
+      currentToday,
+      settings.nextPayday,
+      settings.paydaySchedule,
+    );
+    if (!rolled.rolled) return false;
+    await updateSettings(
+      SettingsEntriesCompanion(nextPayday: Value(rolled.nextPayday)),
+    );
+    return true;
+  }
+
+  Stream<List<TransactionRecord>> watchAllTransactions() {
+    return (db.select(db.transactions)..orderBy([
+          (t) => OrderingTerm.desc(t.date),
+          (t) => OrderingTerm.desc(t.occurredAt),
+        ]))
+        .watch()
+        .map((rows) => rows.map(mapTransaction).toList());
+  }
+
+  Future<List<TransactionRecord>> getAllTransactions() async {
+    final rows = await (db.select(db.transactions)..orderBy([
+          (t) => OrderingTerm.desc(t.date),
+          (t) => OrderingTerm.desc(t.occurredAt),
+        ]))
+        .get();
+    return rows.map(mapTransaction).toList();
+  }
+
+  Future<TransactionRecord> addTransaction({
+    required TransactionType type,
+    required int amount,
+    required String? categoryId,
+    String? goalId,
+    required String note,
+    required String date,
+    required TransactionSource source,
+  }) async {
+    final nowIso = DateTime.now().toIso8601String();
+    final tx = TransactionRecord(
+      id: generateId(),
+      type: type,
+      amount: amount,
+      categoryId: categoryId,
+      goalId: goalId,
+      note: note.trim().length > 80 ? note.trim().substring(0, 80) : note.trim(),
+      date: date,
+      occurredAt: nowIso,
+      source: source,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    );
+    await db.into(db.transactions).insert(transactionToCompanion(tx));
+    return tx;
+  }
+
+  Future<void> updateTransaction(TransactionRecord tx) async {
+    final nowIso = DateTime.now().toIso8601String();
+    final trimmedNote = tx.note.trim();
+    final updated = tx.copyWith(
+      note: trimmedNote.length > 80 ? trimmedNote.substring(0, 80) : trimmedNote,
+      updatedAt: nowIso,
+    );
+    await (db.update(db.transactions)..where((t) => t.id.equals(tx.id)))
+        .write(transactionToCompanion(updated));
+  }
+
+  Future<void> deleteTransaction(String id) async {
+    await (db.delete(db.transactions)..where((t) => t.id.equals(id))).go();
+  }
+
+  Future<void> restoreTransaction(TransactionRecord tx) async {
+    await db
+        .into(db.transactions)
+        .insertOnConflictUpdate(transactionToCompanion(tx));
+  }
+
+  Future<TransactionRecord?> addBalanceAdjustment({
+    required int currentBalance,
+    required int targetBalance,
+    required String date,
+  }) async {
+    final delta = targetBalance - currentBalance;
+    if (delta == 0) return null;
+    return addTransaction(
+      type: TransactionType.adjustment,
+      amount: delta,
+      categoryId: null,
+      note: 'Koreksi saldo',
+      date: date,
+      source: TransactionSource.form,
+    );
+  }
+
+  Stream<List<CategoryRecord>> watchAllCategories() {
+    return (db.select(db.categories)
+          ..orderBy([(c) => OrderingTerm.asc(c.sortOrder)]))
+        .watch()
+        .map((rows) => rows.map(mapCategory).toList());
+  }
+
+  Future<List<CategoryRecord>> getAllCategories() async {
+    final rows = await (db.select(
+      db.categories,
+    )..orderBy([(c) => OrderingTerm.asc(c.sortOrder)])).get();
+    return rows.map(mapCategory).toList();
+  }
+
+  Stream<List<TemplateRecord>> watchAllTemplates() {
+    return (db.select(db.templates)
+          ..orderBy([(t) => OrderingTerm.asc(t.sortOrder)]))
+        .watch()
+        .map((rows) => rows.map(mapTemplate).toList());
+  }
+
+  Future<List<TemplateRecord>> getAllTemplates() async {
+    final rows = await (db.select(
+      db.templates,
+    )..orderBy([(t) => OrderingTerm.asc(t.sortOrder)])).get();
+    return rows.map(mapTemplate).toList();
+  }
+
+  Future<TemplateRecord> addTemplate({
+    required String label,
+    required int amount,
+    required String categoryId,
+  }) async {
+    final existing = await getAllTemplates();
+    final nextOrder = existing.isEmpty
+        ? 1
+        : existing.map((t) => t.order).reduce((a, b) => a > b ? a : b) + 1;
+    final cleanLabel = label.trim();
+    final template = TemplateRecord(
+      id: generateId(),
+      label: cleanLabel.length > 40 ? cleanLabel.substring(0, 40) : cleanLabel,
+      amount: amount,
+      categoryId: categoryId,
+      order: nextOrder,
+      usageCount: 0,
+    );
+    await db.into(db.templates).insert(templateToCompanion(template));
+    return template;
+  }
+
+  Future<void> updateTemplate(TemplateRecord template) async {
+    final cleanLabel = template.label.trim();
+    await (db.update(db.templates)..where((t) => t.id.equals(template.id)))
+        .write(
+          TemplatesCompanion(
+            label: Value(
+              cleanLabel.length > 40 ? cleanLabel.substring(0, 40) : cleanLabel,
+            ),
+            amount: Value(template.amount),
+            categoryId: Value(template.categoryId),
+            sortOrder: Value(template.order),
+          ),
+        );
+  }
+
+  Future<void> deleteTemplate(String id) async {
+    await (db.delete(db.templates)..where((t) => t.id.equals(id))).go();
+  }
+
+  Future<void> incrementTemplateUsage(String id) async {
+    final row = await (db.select(
+      db.templates,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (row == null) return;
+    await (db.update(db.templates)..where((t) => t.id.equals(id))).write(
+      TemplatesCompanion(usageCount: Value(row.usageCount + 1)),
+    );
+  }
+
+  Future<void> reorderTemplates(List<TemplateRecord> ordered) async {
+    await db.transaction(() async {
+      for (var i = 0; i < ordered.length; i++) {
+        await (db.update(db.templates)
+              ..where((t) => t.id.equals(ordered[i].id)))
+            .write(TemplatesCompanion(sortOrder: Value(i + 1)));
+      }
+    });
+  }
+
+  Future<List<GoalRecord>> getAllGoals() async {
+    final rows = await db.select(db.goals).get();
+    return rows.map(mapGoal).toList();
+  }
+
+  Future<List<DayMarkRecord>> getAllDayMarks() async {
+    final rows = await db.select(db.dayMarks).get();
+    return rows.map(mapDayMark).toList();
+  }
+
+  Future<List<BudgetRecord>> getAllBudgets() async {
+    final rows = await db.select(db.budgets).get();
+    return rows.map(mapBudget).toList();
+  }
+
+  Future<void> resetAllData([String? currentToday]) async {
+    await db.transaction(() async {
+      await db.delete(db.transactions).go();
+      await db.delete(db.templates).go();
+      await db.delete(db.categories).go();
+      await db.delete(db.settingsEntries).go();
+      await db.delete(db.goals).go();
+      await db.delete(db.dayMarks).go();
+      await db.delete(db.budgets).go();
+    });
+    await ensureSeeded(db, currentToday: currentToday);
+  }
+
+  String fallbackCategoryId(TransactionType type, List<CategoryRecord> cats) {
+    final kind = type == TransactionType.income
+        ? CategoryKind.income
+        : CategoryKind.expense;
+    final selectable = getSelectableCategories(cats, kind);
+    for (final c in selectable) {
+      if (c.name.toLowerCase() == 'lainnya') return c.id;
+    }
+    return selectable.isNotEmpty
+        ? selectable.last.id
+        : (type == TransactionType.income
+              ? 'cat-lainnya-income'
+              : 'cat-lainnya-expense');
+  }
+}

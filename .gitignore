@@ -46,3 +46,38 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Agent and skill directories and instruction files
+.claude/
+.agents/
+.agent/
+.cursor/
+.gemini/
+.windsurf/
+.codex/
+skills/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+COPILOT.md
+
+# Local docs and temporary notes
+docs/
+*.tmp
+*.bak
+NOTES*.md
+TODO*.md
+
+# Signing and secrets
+*.jks
+*.keystore
+key.properties
+android/key.properties
+
+# Local backup exports
+*backup*.json
+tanggal-tua-*.json
+
+# Local build reports and editor settings
+/android/build/
+.vscode/

@@ -1,0 +1,128 @@
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+
+part 'database.g.dart';
+
+class Transactions extends Table {
+  TextColumn get id => text()();
+  TextColumn get type => text()();
+  IntColumn get amount => integer()();
+  TextColumn get categoryId => text().nullable()();
+  TextColumn get goalId => text().nullable()();
+  TextColumn get note => text()();
+  TextColumn get date => text()();
+  TextColumn get occurredAt => text()();
+  TextColumn get source => text()();
+  TextColumn get createdAt => text()();
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class Categories extends Table {
+  TextColumn get id => text()();
+  TextColumn get kind => text()();
+  TextColumn get name => text()();
+  TextColumn get icon => text()();
+  TextColumn get tone => text()();
+  TextColumn get keywordsJson => text()();
+  IntColumn get sortOrder => integer().named('sort_order')();
+  BoolColumn get isDefault => boolean()();
+  BoolColumn get isSystem => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class Templates extends Table {
+  TextColumn get id => text()();
+  TextColumn get label => text()();
+  IntColumn get amount => integer()();
+  TextColumn get categoryId => text()();
+  IntColumn get sortOrder => integer().named('sort_order')();
+  IntColumn get usageCount => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class SettingsEntries extends Table {
+  TextColumn get id => text()();
+  IntColumn get schemaVersion => integer().withDefault(const Constant(2))();
+  BoolColumn get hasOnboarded => boolean().withDefault(const Constant(false))();
+  IntColumn get openingBalance => integer().withDefault(const Constant(0))();
+  TextColumn get openingDate => text()();
+  TextColumn get nextPayday => text()();
+  TextColumn get paydayRepeat => text().withDefault(const Constant('monthly'))();
+  IntColumn get paydayDay => integer().nullable()();
+  IntColumn get paydayWeekday => integer().nullable()();
+  IntColumn get tanggalTuaThreshold =>
+      integer().withDefault(const Constant(30000))();
+  TextColumn get theme => text().withDefault(const Constant('system'))();
+  TextColumn get lastExportAt => text().nullable()();
+  BoolColumn get reminderEnabled =>
+      boolean().withDefault(const Constant(false))();
+  TextColumn get reminderTime => text().withDefault(const Constant('20:00'))();
+  IntColumn get lastCelebratedStreak =>
+      integer().withDefault(const Constant(0))();
+  TextColumn get backupSnoozeUntil => text().nullable()();
+  BoolColumn get iosHintDismissed =>
+      boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class Goals extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  IntColumn get targetAmount => integer()();
+  TextColumn get startDate => text()();
+  TextColumn get deadline => text()();
+  TextColumn get status => text()();
+  IntColumn get lastMilestone => integer().withDefault(const Constant(0))();
+  TextColumn get createdAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class DayMarks extends Table {
+  TextColumn get date => text()();
+  TextColumn get kind => text().withDefault(const Constant('no_spend'))();
+  TextColumn get createdAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {date};
+}
+
+class Budgets extends Table {
+  TextColumn get categoryId => text()();
+  TextColumn get period => text()();
+  IntColumn get amount => integer()();
+  TextColumn get createdAt => text()();
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {categoryId};
+}
+
+@DriftDatabase(
+  tables: [
+    Transactions,
+    Categories,
+    Templates,
+    SettingsEntries,
+    Goals,
+    DayMarks,
+    Budgets,
+  ],
+)
+class AppDatabase extends _$AppDatabase {
+  AppDatabase([QueryExecutor? executor])
+    : super(executor ?? driftDatabase(name: 'tanggal_tua_db'));
+
+  @override
+  int get schemaVersion => 1;
+}

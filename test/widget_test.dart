@@ -1,30 +1,95 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter_test/flutter_test.dart';
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:tanggaltua/main.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tanggaltua/app.dart';
+import 'package:tanggaltua/data/database.dart';
+import 'package:tanggaltua/data/providers.dart';
+import 'package:tanggaltua/features/settings/settings_screen.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('onboarding -> Beranda -> quick-add + Batalkan -> Riwayat -> Pengaturan', (
+    tester,
+  ) async {
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+        ],
+        child: const TanggalTuaApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+    // Onboarding step 1: saldo awal
+    expect(find.text('Berapa uangmu sekarang?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '845rb');
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+
+    // Onboarding step 2: kiriman berikutnya
+    expect(find.text('Kapan kiriman berikutnya?'), findsOneWidget);
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+
+    // Onboarding step 3: pilih tampilan
+    expect(find.text('Pilih tampilan'), findsOneWidget);
+    await tester.tap(find.text('Mulai catat'));
+    await tester.pumpAndSettle();
+
+    // Beranda shows hero and "Sisa uang"
+    expect(find.text('Sisa uang'), findsOneWidget);
+    expect(find.text('Rp 845.000'), findsOneWidget);
+
+    // Quick-add "kopi 18rb" updates balance immediately
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Ketik: kopi 18rb'),
+      'kopi 18rb',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Rp 827.000'), findsOneWidget);
+    expect(find.text('Kopi'), findsWidgets);
+
+    // Undo restores exact balance
+    expect(find.text('Batalkan'), findsOneWidget);
+    await tester.tap(find.text('Batalkan'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Rp 845.000'), findsOneWidget);
+
+    // Navigate to Riwayat
+    await tester.tap(find.text('Riwayat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Semua'), findsOneWidget);
+    expect(find.text('Keluar'), findsOneWidget);
+
+    // Navigate to Pengaturan and verify dark theme switch and version
+    await tester.tap(find.text('Pengaturan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gelap'));
+    await tester.pumpAndSettle();
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.themeMode, ThemeMode.dark);
+    await tester.drag(
+      find.descendant(
+        of: find.byType(SettingsScreen),
+        matching: find.byType(ListView),
+      ),
+      const Offset(0, -800),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Versi 0.1.0+1'), findsOneWidget);
   });
 }
