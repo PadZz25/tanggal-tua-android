@@ -253,6 +253,7 @@ class _FinanceSection extends ConsumerWidget {
           final parsed = parseNominalInput(ctrl.text);
           return AlertDialog(
             title: const Text('Koreksi saldo'),
+            actionsOverflowButtonSpacing: 8,
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -327,6 +328,7 @@ class _FinanceSection extends ConsumerWidget {
           final parsed = parseNominalInput(ctrl.text);
           return AlertDialog(
             title: const Text('Batas Mode Tanggal Tua'),
+            actionsOverflowButtonSpacing: 8,
             content: TextField(
               controller: ctrl,
               decoration: InputDecoration(
@@ -683,6 +685,41 @@ class _TemplatesSection extends ConsumerWidget {
   }
 }
 
+Future<ImportMode?> showImportModeDialog(BuildContext context) {
+  return showDialog<ImportMode>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      scrollable: true,
+      title: const Text('Impor cadangan'),
+      contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Pilih cara memuat data. Gabungkan akan melewati ID yang sudah ada; Ganti semua akan menimpa seluruh data di perangkat.',
+          ),
+          const SizedBox(height: 20),
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(ImportMode.merge),
+            child: const Text('Gabungkan'),
+          ),
+          const SizedBox(height: 10),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ImportMode.replace),
+            child: const Text('Ganti semua'),
+          ),
+          const SizedBox(height: 6),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Batal'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _DataSection extends ConsumerStatefulWidget {
   const _DataSection();
 
@@ -738,29 +775,7 @@ class _DataSectionState extends ConsumerState<_DataSection> {
       final raw = utf8.decode(await picked.readAsBytes());
       if (!mounted) return;
 
-      final mode = await showDialog<ImportMode>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Impor cadangan'),
-          content: const Text(
-            'Pilih cara memuat data. Gabungkan akan melewati ID yang sudah ada; Ganti semua akan menimpa seluruh data di perangkat.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Batal'),
-            ),
-            OutlinedButton(
-              onPressed: () => Navigator.of(ctx).pop(ImportMode.merge),
-              child: const Text('Gabungkan'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(ImportMode.replace),
-              child: const Text('Ganti semua'),
-            ),
-          ],
-        ),
-      );
+      final mode = await showImportModeDialog(context);
       if (mode == null) return;
 
       final db = ref.read(databaseProvider);
@@ -782,6 +797,7 @@ class _DataSectionState extends ConsumerState<_DataSection> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus semua data?'),
+        actionsOverflowButtonSpacing: 8,
         content: const Text(UiStrings.deleteAllConfirm),
         actions: [
           TextButton(
@@ -801,6 +817,7 @@ class _DataSectionState extends ConsumerState<_DataSection> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Konfirmasi terakhir'),
+        actionsOverflowButtonSpacing: 8,
         content: const Text(
           'Semua transaksi, template, dan pengaturan akan kembali seperti baru dipasang.',
         ),
