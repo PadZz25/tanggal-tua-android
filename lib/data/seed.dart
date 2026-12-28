@@ -103,6 +103,21 @@ SettingsEntriesCompanion settingsToCompanion(AppSettings s) {
 
 Future<void> ensureSeeded(AppDatabase db, {String? currentToday}) async {
   final effectiveToday = currentToday ?? todayDate();
+  final quickCheck = await db.customSelect(
+    '''
+    SELECT
+      (SELECT COUNT(*) FROM settings_entries WHERE id = 'main') AS has_settings,
+      (SELECT COUNT(*) FROM categories) AS cat_count,
+      (SELECT COUNT(*) FROM categories
+       WHERE id IN ('cat-tabungan', 'cat-tarik-tabungan') AND is_system = 1) AS sys_count
+    ''',
+  ).getSingle();
+  if (quickCheck.read<int>('has_settings') == 1 &&
+      quickCheck.read<int>('cat_count') > 0 &&
+      quickCheck.read<int>('sys_count') == systemCategories.length) {
+    return;
+  }
+
   await db.transaction(() async {
     final existingCategories = await db.select(db.categories).get();
     if (existingCategories.isEmpty) {

@@ -21,12 +21,14 @@ class RecehMascot extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: CustomPaint(
-          painter: _RecehPainter(
-            mood: mood,
-            coinColor: colors.coin,
-            edgeColor: colors.coinEdge,
-            inkColor: colors.coinInk,
+        child: RepaintBoundary(
+          child: CustomPaint(
+            painter: _RecehPainter(
+              mood: mood,
+              coinColor: colors.coin,
+              edgeColor: colors.coinEdge,
+              inkColor: colors.coinInk,
+            ),
           ),
         ),
       ),

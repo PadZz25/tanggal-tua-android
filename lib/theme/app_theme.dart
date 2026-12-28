@@ -26,7 +26,11 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.coinInk,
     required this.warm,
     required this.warmInk,
+    required this.warmGradientEnd,
     required this.heroBg,
+    required this.heroGradientStart,
+    required this.heroGradientEnd,
+    required this.heroBorder,
     required this.heroInk,
     required this.heroMuted,
     required this.heroTrack,
@@ -49,7 +53,11 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color coinInk;
   final Color warm;
   final Color warmInk;
+  final Color warmGradientEnd;
   final Color heroBg;
+  final Color heroGradientStart;
+  final Color heroGradientEnd;
+  final Color? heroBorder;
   final Color heroInk;
   final Color heroMuted;
   final Color heroTrack;
@@ -75,7 +83,11 @@ class AppColors extends ThemeExtension<AppColors> {
     coinInk: Color(0xFF231C16),
     warm: Color(0xFF9E3F27),
     warmInk: Color(0xFF9E3F27),
+    warmGradientEnd: Color(0xFF9E3F27),
     heroBg: Color(0xFF2B3A8C),
+    heroGradientStart: Color(0xFF2B3A8C),
+    heroGradientEnd: Color(0xFF2B3A8C),
+    heroBorder: null,
     heroInk: Color(0xFFFFFFFF),
     heroMuted: Color(0xD9FFFFFF),
     heroTrack: Color(0x38FFFFFF),
@@ -109,7 +121,11 @@ class AppColors extends ThemeExtension<AppColors> {
     coinInk: Color(0xFF231C16),
     warm: Color(0xFF9E3F27),
     warmInk: Color(0xFFF29B82),
+    warmGradientEnd: Color(0xFF7B2E1B),
     heroBg: Color(0xFF282A3B),
+    heroGradientStart: Color(0xFF283264),
+    heroGradientEnd: Color(0xFF1B1E33),
+    heroBorder: Color(0x47A9B4FF),
     heroInk: Color(0xFFFFFFFF),
     heroMuted: Color(0xD9FFFFFF),
     heroTrack: Color(0x2EFFFFFF),
@@ -144,7 +160,11 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? coinInk,
     Color? warm,
     Color? warmInk,
+    Color? warmGradientEnd,
     Color? heroBg,
+    Color? heroGradientStart,
+    Color? heroGradientEnd,
+    Color? heroBorder,
     Color? heroInk,
     Color? heroMuted,
     Color? heroTrack,
@@ -167,7 +187,11 @@ class AppColors extends ThemeExtension<AppColors> {
       coinInk: coinInk ?? this.coinInk,
       warm: warm ?? this.warm,
       warmInk: warmInk ?? this.warmInk,
+      warmGradientEnd: warmGradientEnd ?? this.warmGradientEnd,
       heroBg: heroBg ?? this.heroBg,
+      heroGradientStart: heroGradientStart ?? this.heroGradientStart,
+      heroGradientEnd: heroGradientEnd ?? this.heroGradientEnd,
+      heroBorder: heroBorder ?? this.heroBorder,
       heroInk: heroInk ?? this.heroInk,
       heroMuted: heroMuted ?? this.heroMuted,
       heroTrack: heroTrack ?? this.heroTrack,
@@ -195,7 +219,15 @@ class AppColors extends ThemeExtension<AppColors> {
       coinInk: Color.lerp(coinInk, other.coinInk, t)!,
       warm: Color.lerp(warm, other.warm, t)!,
       warmInk: Color.lerp(warmInk, other.warmInk, t)!,
+      warmGradientEnd: Color.lerp(warmGradientEnd, other.warmGradientEnd, t)!,
       heroBg: Color.lerp(heroBg, other.heroBg, t)!,
+      heroGradientStart: Color.lerp(
+        heroGradientStart,
+        other.heroGradientStart,
+        t,
+      )!,
+      heroGradientEnd: Color.lerp(heroGradientEnd, other.heroGradientEnd, t)!,
+      heroBorder: Color.lerp(heroBorder, other.heroBorder, t),
       heroInk: Color.lerp(heroInk, other.heroInk, t)!,
       heroMuted: Color.lerp(heroMuted, other.heroMuted, t)!,
       heroTrack: Color.lerp(heroTrack, other.heroTrack, t)!,
@@ -207,6 +239,19 @@ class AppColors extends ThemeExtension<AppColors> {
 
 extension AppColorsBuildContext on BuildContext {
   AppColors get appColors => Theme.of(this).extension<AppColors>()!;
+}
+
+final ThemeData appLightTheme = buildAppTheme(Brightness.light);
+final ThemeData appDarkTheme = buildAppTheme(Brightness.dark);
+
+AnimationStyle sheetAnimationStyleFor(BuildContext context) {
+  if (MediaQuery.disableAnimationsOf(context)) {
+    return AnimationStyle.noAnimation;
+  }
+  return const AnimationStyle(
+    duration: Duration(milliseconds: 200),
+    reverseDuration: Duration(milliseconds: 160),
+  );
 }
 
 ThemeData buildAppTheme(Brightness brightness) {
@@ -229,10 +274,30 @@ ThemeData buildAppTheme(Brightness brightness) {
     useMaterial3: true,
     brightness: brightness,
     fontFamily: 'PlusJakartaSans',
+    // Avoid compiling/running the ink_sparkle fragment shader on low-end GPUs.
+    splashFactory: InkRipple.splashFactory,
     scaffoldBackgroundColor: colors.bg,
     colorScheme: colorScheme,
     extensions: [colors],
     dividerColor: colors.borderSoft,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      modalElevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: colors.border),
+      ),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: colors.bg,
       foregroundColor: colors.ink,

@@ -68,3 +68,69 @@ class CategoryIconBadge extends StatelessWidget {
     );
   }
 }
+
+class CategoryChip extends StatelessWidget {
+  const CategoryChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.iconName,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? iconName;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final radius = BorderRadius.circular(10);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: selected ? colors.primaryTint : colors.surface,
+            borderRadius: radius,
+            border: Border.all(
+              color: selected ? colors.primary : colors.border,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (iconName != null) ...[
+                    Icon(
+                      iconDataForCategory(iconName!),
+                      size: 16,
+                      color: selected ? colors.primary : colors.muted,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? colors.primary : colors.ink,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/allowance.dart';
 import '../domain/dates.dart';
 import '../domain/models.dart';
+import '../domain/parser/keywords.dart';
 import 'database.dart';
 import 'repositories.dart';
 
@@ -56,6 +57,20 @@ class ActiveTabNotifier extends Notifier<int> {
   void setTab(int index) => state = index;
 }
 
+enum HistoryFilter { all, expense, income }
+
+final historyFilterProvider =
+    NotifierProvider<HistoryFilterNotifier, HistoryFilter>(
+      HistoryFilterNotifier.new,
+    );
+
+class HistoryFilterNotifier extends Notifier<HistoryFilter> {
+  @override
+  HistoryFilter build() => HistoryFilter.all;
+
+  void setFilter(HistoryFilter filter) => state = filter;
+}
+
 final settingsProvider = StreamProvider<AppSettings?>((ref) {
   return ref.watch(repositoryProvider).watchSettings();
 });
@@ -64,31 +79,174 @@ final categoriesProvider = StreamProvider<List<CategoryRecord>>((ref) {
   return ref.watch(repositoryProvider).watchAllCategories();
 });
 
+final categoryMapProvider = Provider<Map<String, CategoryRecord>>((ref) {
+  final categories = ref.watch(categoriesProvider).value ?? const [];
+  return {for (final c in categories) c.id: c};
+});
+
+final selectableCategoriesProvider =
+    Provider.family<List<CategoryRecord>, CategoryKind>((ref, kind) {
+      final categories = ref.watch(categoriesProvider).value ?? const [];
+      return getSelectableCategories(categories, kind);
+    });
+
 final templatesProvider = StreamProvider<List<TemplateRecord>>((ref) {
   return ref.watch(repositoryProvider).watchAllTemplates();
+});
+
+final topTemplatesProvider = Provider<List<TemplateRecord>>((ref) {
+  final templates = ref.watch(templatesProvider).value ?? const [];
+  if (templates.isEmpty) return const [];
+  final sorted = [...templates]
+    ..sort((a, b) {
+      final byUsage = b.usageCount.compareTo(a.usageCount);
+      if (byUsage != 0) return byUsage;
+      return a.order.compareTo(b.order);
+    });
+  return sorted.take(3).toList();
 });
 
 final transactionsProvider = StreamProvider<List<TransactionRecord>>((ref) {
   return ref.watch(repositoryProvider).watchAllTransactions();
 });
 
-final homeStateProvider = Provider<HomeStateResult?>((ref) {
-  final settings = ref.watch(settingsProvider).value;
-  final transactions = ref.watch(transactionsProvider).value;
-  final currentToday = ref.watch(todayProvider);
-  if (settings == null || transactions == null) return null;
+final filteredTransactionsProvider =
+    StreamProvider.family<List<TransactionRecord>, HistoryFilter>((
+      ref,
+      filter,
+    ) {
+      final type = switch (filter) {
+        HistoryFilter.all => null,
+        HistoryFilter.expense => TransactionType.expense,
+        HistoryFilter.income => TransactionType.income,
+      };
+      return ref.watch(repositoryProvider).watchTransactions(filterType: type);
+    });
 
-  final balances = computeBalances(
-    openingBalance: settings.openingBalance,
-    openingDate: settings.openingDate,
-    today: currentToday,
-    transactions: transactions,
+sealed class HistoryListItem {
+  const HistoryListItem();
+}
+
+final class HistoryDateHeader extends HistoryListItem {
+  const HistoryDateHeader({
+    required this.date,
+    required this.dailyExpense,
+    required this.hasTopGap,
+  });
+
+  final String date;
+  final int dailyExpense;
+  final bool hasTopGap;
+}
+
+final class HistoryTxItem extends HistoryListItem {
+  const HistoryTxItem({
+    required this.tx,
+    required this.isFirst,
+    required this.isLast,
+  });
+
+  final TransactionRecord tx;
+  final bool isFirst;
+  final bool isLast;
+}
+
+final historyListItemsProvider = Provider<AsyncValue<List<HistoryListItem>>>((
+  ref,
+) {
+  final filter = ref.watch(historyFilterProvider);
+  final txsAsync = ref.watch(filteredTransactionsProvider(filter));
+
+  return txsAsync.whenData((rows) {
+    if (rows.isEmpty) return const [];
+    final items = <HistoryListItem>[];
+    var i = 0;
+    while (i < rows.length) {
+      final date = rows[i].date;
+      var end = i;
+      var dailyExpense = 0;
+      while (end < rows.length && rows[end].date == date) {
+        final tx = rows[end];
+        // Match allowance rules: exclude adjustment and savings transfers (goalId != null).
+        if (tx.type == TransactionType.expense && tx.goalId == null) {
+          dailyExpense += tx.amount;
+        }
+        end++;
+      }
+      items.add(
+        HistoryDateHeader(
+          date: date,
+          dailyExpense: dailyExpense,
+          hasTopGap: i > 0,
+        ),
+      );
+      for (var j = i; j < end; j++) {
+        items.add(
+          HistoryTxItem(
+            tx: rows[j],
+            isFirst: j == i,
+            isLast: j == end - 1,
+          ),
+        );
+      }
+      i = end;
+    }
+    return items;
+  });
+});
+
+final balancesProvider =
+    StreamProvider<({int currentBalance, int spentToday})?>((ref) {
+      final input = ref.watch(
+        settingsProvider.select((s) {
+          final v = s.value;
+          if (v == null) return null;
+          return (
+            openingBalance: v.openingBalance,
+            openingDate: v.openingDate,
+          );
+        }),
+      );
+      if (input == null) return Stream.value(null);
+      final currentToday = ref.watch(todayProvider);
+      return ref
+          .watch(repositoryProvider)
+          .watchBalances(
+            openingBalance: input.openingBalance,
+            openingDate: input.openingDate,
+            today: currentToday,
+          );
+    });
+
+final todayTopTransactionsProvider = StreamProvider<List<TransactionRecord>>((
+  ref,
+) {
+  final currentToday = ref.watch(todayProvider);
+  return ref
+      .watch(repositoryProvider)
+      .watchTodayTopTransactions(currentToday, limit: 3);
+});
+
+final homeStateProvider = Provider<HomeStateResult?>((ref) {
+  final allowanceInput = ref.watch(
+    settingsProvider.select((s) {
+      final val = s.value;
+      if (val == null) return null;
+      return (
+        nextPayday: val.nextPayday,
+        tanggalTuaThreshold: val.tanggalTuaThreshold,
+      );
+    }),
   );
+  final balances = ref.watch(balancesProvider).value;
+  final currentToday = ref.watch(todayProvider);
+  if (allowanceInput == null || balances == null) return null;
+
   return getHomeState(
     today: currentToday,
-    nextPayday: settings.nextPayday,
+    nextPayday: allowanceInput.nextPayday,
     currentBalance: balances.currentBalance,
     spentToday: balances.spentToday,
-    tanggalTuaThreshold: settings.tanggalTuaThreshold,
+    tanggalTuaThreshold: allowanceInput.tanggalTuaThreshold,
   );
 });

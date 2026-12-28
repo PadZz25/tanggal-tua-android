@@ -89,15 +89,26 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
 
   @override
   Widget build(BuildContext context) {
-    final settingsAsync = ref.watch(settingsProvider);
-    final themeMode = _resolveThemeMode(settingsAsync.value?.theme);
+    final themePref = ref.watch(settingsProvider.select((s) => s.value?.theme));
+    final routeState = ref.watch(
+      settingsProvider.select(
+        (s) => (
+          isLoading: s.isLoading && !s.hasValue,
+          hasError: s.hasError && !s.hasValue,
+          hasOnboarded: s.value?.hasOnboarded ?? false,
+        ),
+      ),
+    );
+    final themeMode = _resolveThemeMode(themePref);
 
     return MaterialApp(
       title: 'Tanggal Tua',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(Brightness.light),
-      darkTheme: buildAppTheme(Brightness.dark),
+      theme: appLightTheme,
+      darkTheme: appDarkTheme,
       themeMode: themeMode,
+      // Skip AnimatedTheme multi-frame lerp across every mounted tab.
+      themeAnimationDuration: Duration.zero,
       home: _bootstrapping
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : _bootstrapError != null
@@ -133,19 +144,15 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
                 ),
               ),
             )
-          : settingsAsync.when(
-              loading: () =>
-                  const Scaffold(body: Center(child: CircularProgressIndicator())),
-              error: (_, _) => const Scaffold(
-                body: Center(child: Text('Gagal membaca pengaturan.')),
-              ),
-              data: (settings) {
-                if (settings == null || !settings.hasOnboarded) {
-                  return const OnboardingScreen();
-                }
-                return const _AppShell();
-              },
-            ),
+          : routeState.isLoading
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : routeState.hasError
+          ? const Scaffold(
+              body: Center(child: Text('Gagal membaca pengaturan.')),
+            )
+          : !routeState.hasOnboarded
+          ? const OnboardingScreen()
+          : const _AppShell(),
     );
   }
 }
@@ -156,17 +163,15 @@ class _AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final activeTab = ref.watch(activeTabProvider);
+    final body = switch (activeTab) {
+      0 => const HomeScreen(),
+      1 => const HistoryScreen(),
+      _ => const SettingsScreen(),
+    };
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      body: IndexedStack(
-        index: activeTab,
-        children: const [
-          HomeScreen(),
-          HistoryScreen(),
-          SettingsScreen(),
-        ],
-      ),
+      body: RepaintBoundary(child: body),
       bottomNavigationBar: NavigationBar(
         selectedIndex: activeTab,
         onDestinationSelected: (idx) =>

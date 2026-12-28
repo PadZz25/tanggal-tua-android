@@ -8,25 +8,18 @@ import '../../theme/app_theme.dart';
 class QuickChips extends StatelessWidget {
   const QuickChips({
     super.key,
-    required this.templates,
+    required this.topTemplates,
     required this.onTapTemplate,
     required this.onAddTemplate,
   });
 
-  final List<TemplateRecord> templates;
+  final List<TemplateRecord> topTemplates;
   final ValueChanged<TemplateRecord> onTapTemplate;
   final VoidCallback onAddTemplate;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final sorted = [...templates]
-      ..sort((a, b) {
-        final byUsage = b.usageCount.compareTo(a.usageCount);
-        if (byUsage != 0) return byUsage;
-        return a.order.compareTo(b.order);
-      });
-    final top = sorted.take(3).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -44,7 +37,7 @@ class QuickChips extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              ...top.map(
+              ...topTemplates.map(
                 (tpl) => Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ActionChip(

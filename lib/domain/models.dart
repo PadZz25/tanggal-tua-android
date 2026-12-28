@@ -1,3 +1,12 @@
+bool _listEquals<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 enum TransactionType { expense, income, adjustment }
 
 enum TransactionSource { quick, form, template, voice }
@@ -35,6 +44,17 @@ class PaydaySchedule {
   final PaydayRepeat paydayRepeat;
   final int? paydayDay;
   final int? paydayWeekday;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PaydaySchedule &&
+          paydayRepeat == other.paydayRepeat &&
+          paydayDay == other.paydayDay &&
+          paydayWeekday == other.paydayWeekday;
+
+  @override
+  int get hashCode => Object.hash(paydayRepeat, paydayDay, paydayWeekday);
 }
 
 class TransactionRecord {
@@ -92,6 +112,37 @@ class TransactionRecord {
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TransactionRecord &&
+          id == other.id &&
+          type == other.type &&
+          amount == other.amount &&
+          categoryId == other.categoryId &&
+          goalId == other.goalId &&
+          note == other.note &&
+          date == other.date &&
+          occurredAt == other.occurredAt &&
+          source == other.source &&
+          createdAt == other.createdAt &&
+          updatedAt == other.updatedAt;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    type,
+    amount,
+    categoryId,
+    goalId,
+    note,
+    date,
+    occurredAt,
+    source,
+    createdAt,
+    updatedAt,
+  );
 }
 
 class CategoryRecord {
@@ -116,6 +167,33 @@ class CategoryRecord {
   final int order;
   final bool isDefault;
   final bool isSystem;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CategoryRecord &&
+          id == other.id &&
+          kind == other.kind &&
+          name == other.name &&
+          icon == other.icon &&
+          tone == other.tone &&
+          _listEquals(keywords, other.keywords) &&
+          order == other.order &&
+          isDefault == other.isDefault &&
+          isSystem == other.isSystem;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    kind,
+    name,
+    icon,
+    tone,
+    Object.hashAll(keywords),
+    order,
+    isDefault,
+    isSystem,
+  );
 }
 
 class TemplateRecord {
@@ -151,6 +229,21 @@ class TemplateRecord {
       usageCount: usageCount ?? this.usageCount,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TemplateRecord &&
+          id == other.id &&
+          label == other.label &&
+          amount == other.amount &&
+          categoryId == other.categoryId &&
+          order == other.order &&
+          usageCount == other.usageCount;
+
+  @override
+  int get hashCode =>
+      Object.hash(id, label, amount, categoryId, order, usageCount);
 }
 
 class AppSettings {
@@ -196,6 +289,49 @@ class AppSettings {
     paydayRepeat: paydayRepeat,
     paydayDay: paydayDay,
     paydayWeekday: paydayWeekday,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppSettings &&
+          id == other.id &&
+          schemaVersion == other.schemaVersion &&
+          hasOnboarded == other.hasOnboarded &&
+          openingBalance == other.openingBalance &&
+          openingDate == other.openingDate &&
+          nextPayday == other.nextPayday &&
+          paydayRepeat == other.paydayRepeat &&
+          paydayDay == other.paydayDay &&
+          paydayWeekday == other.paydayWeekday &&
+          tanggalTuaThreshold == other.tanggalTuaThreshold &&
+          theme == other.theme &&
+          lastExportAt == other.lastExportAt &&
+          reminderEnabled == other.reminderEnabled &&
+          reminderTime == other.reminderTime &&
+          lastCelebratedStreak == other.lastCelebratedStreak &&
+          backupSnoozeUntil == other.backupSnoozeUntil &&
+          iosHintDismissed == other.iosHintDismissed;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    schemaVersion,
+    hasOnboarded,
+    openingBalance,
+    openingDate,
+    nextPayday,
+    paydayRepeat,
+    paydayDay,
+    paydayWeekday,
+    tanggalTuaThreshold,
+    theme,
+    lastExportAt,
+    reminderEnabled,
+    reminderTime,
+    lastCelebratedStreak,
+    backupSnoozeUntil,
+    iosHintDismissed,
   );
 }
 
@@ -259,6 +395,17 @@ class AllowanceCalculation {
   final int dailyAllowance;
   final int remainingToday;
   final double usedRatio;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AllowanceCalculation &&
+          dailyAllowance == other.dailyAllowance &&
+          remainingToday == other.remainingToday &&
+          usedRatio == other.usedRatio;
+
+  @override
+  int get hashCode => Object.hash(dailyAllowance, remainingToday, usedRatio);
 }
 
 class HomeStateResult {
@@ -281,6 +428,31 @@ class HomeStateResult {
   final int dailyAllowance;
   final int remainingToday;
   final double usedRatio;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HomeStateResult &&
+          state == other.state &&
+          mood == other.mood &&
+          daysLeft == other.daysLeft &&
+          currentBalance == other.currentBalance &&
+          spentToday == other.spentToday &&
+          dailyAllowance == other.dailyAllowance &&
+          remainingToday == other.remainingToday &&
+          usedRatio == other.usedRatio;
+
+  @override
+  int get hashCode => Object.hash(
+    state,
+    mood,
+    daysLeft,
+    currentBalance,
+    spentToday,
+    dailyAllowance,
+    remainingToday,
+    usedRatio,
+  );
 }
 
 sealed class ParseResult {

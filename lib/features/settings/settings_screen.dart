@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:file_picker/file_picker.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -16,48 +16,128 @@ import '../../domain/copy.dart';
 import '../../domain/dates.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
-import '../../domain/parser/keywords.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
+import '../../widgets/segmented_control.dart';
 
-class SettingsScreen extends ConsumerStatefulWidget {
+void _showSettingsSnack(BuildContext context, String message) {
+  if (!context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
+  );
+}
+
+class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   @override
-  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ready = ref.watch(settingsProvider.select((s) => s.value != null));
+    if (!ready) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final colors = context.appColors;
 
-class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  bool _busy = false;
-
-  void _showSnack(String message) {
-    if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
+    return SafeArea(
+      child: ListView(
+        key: const PageStorageKey<String>('settings_list'),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        children: [
+          Text(
+            'Pengaturan',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: colors.ink,
+            ),
+          ),
+          const SizedBox(height: 16),
+          const _ThemeSection(),
+          const SizedBox(height: 20),
+          const _FinanceSection(),
+          const SizedBox(height: 20),
+          const _TemplatesSection(),
+          const SizedBox(height: 20),
+          const _DataSection(),
+          const SizedBox(height: 20),
+          const _AboutSection(),
+        ],
+      ),
     );
   }
+}
 
-  String _repeatLabel(AppSettings s) {
-    return switch (s.paydayRepeat) {
+class _ThemeSection extends ConsumerWidget {
+  const _ThemeSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme =
+        ref.watch(settingsProvider.select((s) => s.value?.theme)) ??
+        ThemePreference.system;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle('Tampilan'),
+        const SizedBox(height: 8),
+        AppSegmentedControl<ThemePreference>(
+          segments: const [
+            (value: ThemePreference.system, label: 'Sistem'),
+            (value: ThemePreference.light, label: 'Terang'),
+            (value: ThemePreference.dark, label: 'Gelap'),
+          ],
+          selected: theme,
+          onChanged: (next) => ref
+              .read(repositoryProvider)
+              .updateSettings(
+                SettingsEntriesCompanion(theme: Value(next.name)),
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FinanceSection extends ConsumerWidget {
+  const _FinanceSection();
+
+  String _repeatLabel(
+    PaydayRepeat repeat,
+    String nextPayday,
+    int? paydayDay,
+    int? paydayWeekday,
+  ) {
+    return switch (repeat) {
       PaydayRepeat.none => 'Sekali saja',
-      PaydayRepeat.monthly => 'Ulangi tiap bulan (tgl ${s.paydayDay ?? parseDateParts(s.nextPayday).day})',
+      PaydayRepeat.monthly =>
+        'Ulangi tiap bulan (tgl ${paydayDay ?? parseDateParts(nextPayday).day})',
       PaydayRepeat.weekly =>
-        'Ulangi tiap minggu (${daysFullId[(s.paydayWeekday ?? getIsoWeekday(s.nextPayday)) - 1]})',
+        'Ulangi tiap minggu (${daysFullId[(paydayWeekday ?? getIsoWeekday(nextPayday)) - 1]})',
     };
   }
 
-  Future<void> _editPayday(AppSettings settings) async {
+  Future<void> _editPayday(
+    BuildContext context,
+    WidgetRef ref,
+    ({
+      String nextPayday,
+      PaydayRepeat repeat,
+      int? paydayDay,
+      int? paydayWeekday,
+    }) schedule,
+  ) async {
     final currentToday = ref.read(todayProvider);
-    var nextPayday = settings.nextPayday;
-    var repeat = settings.paydayRepeat;
+    var nextPayday = schedule.nextPayday;
+    var repeat = schedule.repeat;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      sheetAnimationStyle: sheetAnimationStyleFor(context),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
           final colors = ctx.appColors;
@@ -78,10 +158,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 14),
                 Card(
                   child: ListTile(
-                    leading: Icon(Icons.calendar_today_rounded, color: colors.primary),
+                    leading: Icon(
+                      Icons.calendar_today_rounded,
+                      color: colors.primary,
+                    ),
                     title: Text(
                       formatWeekdayShortDate(nextPayday),
-                      style: TextStyle(fontWeight: FontWeight.w700, color: colors.ink),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
                     ),
                     trailing: const Text('Ubah'),
                     onTap: () async {
@@ -89,7 +175,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       final initial = dateFromString(nextPayday);
                       final picked = await showDatePicker(
                         context: ctx,
-                        initialDate: initial.isBefore(tomorrow) ? tomorrow : initial,
+                        initialDate:
+                            initial.isBefore(tomorrow) ? tomorrow : initial,
                         firstDate: tomorrow,
                         lastDate: DateTime(tomorrow.year + 2, 12, 31),
                       );
@@ -113,7 +200,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         : null,
                     value: repeat == PaydayRepeat.monthly,
                     onChanged: (val) => setModalState(
-                      () => repeat = val ? PaydayRepeat.monthly : PaydayRepeat.none,
+                      () => repeat =
+                          val ? PaydayRepeat.monthly : PaydayRepeat.none,
                     ),
                   ),
                 ),
@@ -124,7 +212,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ? parseDateParts(nextPayday).day
                         : null;
                     final weekday = repeat == PaydayRepeat.weekly
-                        ? (settings.paydayWeekday ?? getIsoWeekday(nextPayday))
+                        ? (schedule.paydayWeekday ?? getIsoWeekday(nextPayday))
                         : null;
                     await ref.read(repositoryProvider).updateSettings(
                           SettingsEntriesCompanion(
@@ -135,7 +223,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         );
                     if (ctx.mounted) Navigator.of(ctx).pop();
-                    _showSnack('Jadwal kiriman diperbarui');
+                    if (context.mounted) {
+                      _showSettingsSnack(context, 'Jadwal kiriman diperbarui');
+                    }
                   },
                   child: const Text('Simpan'),
                 ),
@@ -147,11 +237,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Future<void> _adjustBalance() async {
+  Future<void> _adjustBalance(BuildContext context, WidgetRef ref) async {
     final homeState = ref.read(homeStateProvider);
     final currentToday = ref.read(todayProvider);
     if (homeState == null) return;
-    final ctrl = TextEditingController(text: homeState.currentBalance.toString());
+    final ctrl = TextEditingController(
+      text: homeState.currentBalance.toString(),
+    );
     String? error;
 
     await showDialog<void>(
@@ -204,7 +296,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         date: currentToday,
                       );
                   if (ctx.mounted) Navigator.of(ctx).pop();
-                  _showSnack('Saldo disesuaikan ke ${formatFull(target)}');
+                  if (context.mounted) {
+                    _showSettingsSnack(
+                      context,
+                      'Saldo disesuaikan ke ${formatFull(target)}',
+                    );
+                  }
                 },
                 child: const Text('Simpan'),
               ),
@@ -215,10 +312,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Future<void> _editThreshold(AppSettings settings) async {
-    final ctrl = TextEditingController(
-      text: settings.tanggalTuaThreshold.toString(),
-    );
+  Future<void> _editThreshold(
+    BuildContext context,
+    WidgetRef ref,
+    int currentThreshold,
+  ) async {
+    final ctrl = TextEditingController(text: currentThreshold.toString());
     String? error;
 
     await showDialog<void>(
@@ -258,7 +357,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       );
                   if (ctx.mounted) Navigator.of(ctx).pop();
-                  _showSnack('Batas Mode Tanggal Tua diperbarui');
+                  if (context.mounted) {
+                    _showSettingsSnack(
+                      context,
+                      'Batas Mode Tanggal Tua diperbarui',
+                    );
+                  }
                 },
                 child: const Text('Simpan'),
               ),
@@ -269,14 +373,101 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Future<void> _editTemplate([TemplateRecord? existing]) async {
-    final categories = ref.read(categoriesProvider).value ?? const [];
-    final expenseCats = getSelectableCategories(categories, CategoryKind.expense);
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final data = ref.watch(
+      settingsProvider.select((s) {
+        final v = s.value;
+        if (v == null) return null;
+        return (
+          nextPayday: v.nextPayday,
+          repeat: v.paydayRepeat,
+          paydayDay: v.paydayDay,
+          paydayWeekday: v.paydayWeekday,
+          threshold: v.tanggalTuaThreshold,
+        );
+      }),
+    );
+    if (data == null) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle('Keuangan & jadwal'),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(
+                  Icons.calendar_today_rounded,
+                  color: colors.primary,
+                ),
+                title: const Text(
+                  'Jadwal kiriman',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  '${formatWeekdayShortDate(data.nextPayday)} · ${_repeatLabel(data.repeat, data.nextPayday, data.paydayDay, data.paydayWeekday)}',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _editPayday(context, ref, (
+                  nextPayday: data.nextPayday,
+                  repeat: data.repeat,
+                  paydayDay: data.paydayDay,
+                  paydayWeekday: data.paydayWeekday,
+                )),
+              ),
+              Divider(height: 1, color: colors.borderSoft),
+              ListTile(
+                leading: Icon(Icons.tune_rounded, color: colors.primary),
+                title: const Text(
+                  'Koreksi saldo',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'Samakan saldo tercatat dengan uang di tangan',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _adjustBalance(context, ref),
+              ),
+              Divider(height: 1, color: colors.borderSoft),
+              ListTile(
+                leading: Icon(Icons.speed_rounded, color: colors.primary),
+                title: const Text(
+                  'Batas Mode Tanggal Tua',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(formatFull(data.threshold)),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _editThreshold(context, ref, data.threshold),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TemplatesSection extends ConsumerWidget {
+  const _TemplatesSection();
+
+  Future<void> _editTemplate(
+    BuildContext context,
+    WidgetRef ref, [
+    TemplateRecord? existing,
+  ]) async {
+    final expenseCats = ref.read(
+      selectableCategoriesProvider(CategoryKind.expense),
+    );
     final labelCtrl = TextEditingController(text: existing?.label ?? '');
     final amountCtrl = TextEditingController(
       text: existing != null ? existing.amount.toString() : '',
     );
-    var catId = existing?.categoryId ??
+    var catId =
+        existing?.categoryId ??
         (expenseCats.isNotEmpty ? expenseCats.first.id : 'cat-jajan');
     String? error;
 
@@ -285,6 +476,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      sheetAnimationStyle: sheetAnimationStyleFor(context),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
           final colors = ctx.appColors;
@@ -330,15 +522,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: expenseCats.map((cat) {
-                      final active = cat.id == catId;
-                      return ChoiceChip(
-                        selected: active,
-                        showCheckmark: false,
-                        label: Text(cat.name),
-                        onSelected: (_) => setModalState(() => catId = cat.id),
-                      );
-                    }).toList(),
+                    children: expenseCats
+                        .map(
+                          (cat) => CategoryChip(
+                            label: cat.name,
+                            selected: cat.id == catId,
+                            onTap: () => setModalState(() => catId = cat.id),
+                          ),
+                        )
+                        .toList(),
                   ),
                   if (error != null) ...[
                     const SizedBox(height: 10),
@@ -386,7 +578,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             .deleteTemplate(existing.id);
                         if (ctx.mounted) Navigator.of(ctx).pop();
                       },
-                      icon: Icon(Icons.delete_outline_rounded, color: colors.warmInk),
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        color: colors.warmInk,
+                      ),
                       label: Text(
                         'Hapus template',
                         style: TextStyle(color: colors.warmInk),
@@ -403,6 +598,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _moveTemplate(
+    WidgetRef ref,
     List<TemplateRecord> templates,
     int index,
     int delta,
@@ -414,6 +610,88 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     list.insert(target, item);
     await ref.read(repositoryProvider).reorderTemplates(list);
   }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final templates = ref.watch(templatesProvider).value ?? const [];
+    final catMap = ref.watch(categoryMapProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: _SectionTitle('Template catat cepat')),
+            TextButton.icon(
+              onPressed: () => _editTemplate(context, ref),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Tambah'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Card(
+          child: templates.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('Belum ada template.'),
+                )
+              : Column(
+                  children: [
+                    for (var i = 0; i < templates.length; i++) ...[
+                      if (i > 0) Divider(height: 1, color: colors.borderSoft),
+                      ListTile(
+                        leading: CategoryIconBadge(
+                          category: catMap[templates[i].categoryId],
+                          size: 38,
+                        ),
+                        title: Text(
+                          templates[i].label,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(formatFull(templates[i].amount)),
+                        onTap: () => _editTemplate(context, ref, templates[i]),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Geser ke atas',
+                              onPressed: i == 0
+                                  ? null
+                                  : () => _moveTemplate(ref, templates, i, -1),
+                              icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                            ),
+                            IconButton(
+                              tooltip: 'Geser ke bawah',
+                              onPressed: i == templates.length - 1
+                                  ? null
+                                  : () => _moveTemplate(ref, templates, i, 1),
+                              icon: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DataSection extends ConsumerStatefulWidget {
+  const _DataSection();
+
+  @override
+  ConsumerState<_DataSection> createState() => _DataSectionState();
+}
+
+class _DataSectionState extends ConsumerState<_DataSection> {
+  bool _busy = false;
 
   Future<void> _exportFile({required bool isCsv}) async {
     if (_busy) return;
@@ -441,7 +719,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       );
     } catch (_) {
-      _showSnack('Gagal menyiapkan berkas ekspor.');
+      if (mounted) _showSettingsSnack(context, 'Gagal menyiapkan berkas ekspor.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -487,11 +765,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
       final db = ref.read(databaseProvider);
       final count = await importFromJson(db, raw, mode);
-      _showSnack('Berhasil mengimpor $count transaksi.');
+      if (mounted) {
+        _showSettingsSnack(context, 'Berhasil mengimpor $count transaksi.');
+      }
     } on FormatException catch (err) {
-      _showSnack(err.message);
+      if (mounted) _showSettingsSnack(context, err.message);
     } catch (_) {
-      _showSnack('Gagal membaca berkas cadangan.');
+      if (mounted) _showSettingsSnack(context, 'Gagal membaca berkas cadangan.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -543,238 +823,129 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (step2 != true) return;
 
     await ref.read(repositoryProvider).resetAllData(ref.read(todayProvider));
-    _showSnack('Semua data telah dihapus.');
+    if (mounted) _showSettingsSnack(context, 'Semua data telah dihapus.');
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final settings = ref.watch(settingsProvider).value;
-    final templates = ref.watch(templatesProvider).value ?? const [];
-    final categories = ref.watch(categoriesProvider).value ?? const [];
-    final catMap = {for (final c in categories) c.id: c};
+    final lastExportAt = ref.watch(
+      settingsProvider.select((s) => s.value?.lastExportAt),
+    );
 
-    if (settings == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-        children: [
-          Text(
-            'Pengaturan',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: colors.ink,
-            ),
-          ),
-          const SizedBox(height: 16),
-          _SectionTitle('Tampilan'),
-          const SizedBox(height: 8),
-          SegmentedButton<ThemePreference>(
-            segments: const [
-              ButtonSegment(value: ThemePreference.system, label: Text('Sistem')),
-              ButtonSegment(value: ThemePreference.light, label: Text('Terang')),
-              ButtonSegment(value: ThemePreference.dark, label: Text('Gelap')),
-            ],
-            selected: {settings.theme},
-            onSelectionChanged: (sel) => ref
-                .read(repositoryProvider)
-                .updateSettings(SettingsEntriesCompanion(theme: Value(sel.first.name))),
-          ),
-          const SizedBox(height: 20),
-          _SectionTitle('Keuangan & jadwal'),
-          const SizedBox(height: 8),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(Icons.calendar_today_rounded, color: colors.primary),
-                  title: const Text(
-                    'Jadwal kiriman',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    '${formatWeekdayShortDate(settings.nextPayday)} · ${_repeatLabel(settings)}',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _editPayday(settings),
-                ),
-                Divider(height: 1, color: colors.borderSoft),
-                ListTile(
-                  leading: Icon(Icons.tune_rounded, color: colors.primary),
-                  title: const Text(
-                    'Koreksi saldo',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: const Text('Samakan saldo tercatat dengan uang di tangan'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: _adjustBalance,
-                ),
-                Divider(height: 1, color: colors.borderSoft),
-                ListTile(
-                  leading: Icon(Icons.speed_rounded, color: colors.primary),
-                  title: const Text(
-                    'Batas Mode Tanggal Tua',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(formatFull(settings.tanggalTuaThreshold)),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _editThreshold(settings),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle('Data & cadangan'),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(
             children: [
-              const Expanded(child: _SectionTitle('Template catat cepat')),
-              TextButton.icon(
-                onPressed: () => _editTemplate(),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Tambah'),
+              ListTile(
+                leading: Icon(Icons.upload_file_rounded, color: colors.primary),
+                title: const Text(
+                  'Ekspor cadangan (JSON)',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  lastExportAt != null
+                      ? 'Terakhir: ${lastExportAt.split('T').first}'
+                      : 'Belum pernah dicadangkan',
+                ),
+                onTap: _busy ? null : () => _exportFile(isCsv: false),
+              ),
+              Divider(height: 1, color: colors.borderSoft),
+              ListTile(
+                leading: Icon(
+                  Icons.table_chart_outlined,
+                  color: colors.primary,
+                ),
+                title: const Text(
+                  'Ekspor CSV',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Buka di Excel atau Google Sheets'),
+                onTap: _busy ? null : () => _exportFile(isCsv: true),
+              ),
+              Divider(height: 1, color: colors.borderSoft),
+              ListTile(
+                leading: Icon(Icons.download_rounded, color: colors.primary),
+                title: const Text(
+                  'Impor cadangan (JSON)',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'Dukung berkas backup versi web v1 & v2',
+                ),
+                onTap: _busy ? null : _importJson,
+              ),
+              Divider(height: 1, color: colors.borderSoft),
+              ListTile(
+                leading: Icon(
+                  Icons.delete_forever_outlined,
+                  color: colors.warmInk,
+                ),
+                title: Text(
+                  'Hapus semua data',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: colors.warmInk,
+                  ),
+                ),
+                onTap: _confirmResetAll,
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Card(
-            child: templates.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text('Belum ada template.'),
-                  )
-                : Column(
-                    children: [
-                      for (var i = 0; i < templates.length; i++) ...[
-                        if (i > 0) Divider(height: 1, color: colors.borderSoft),
-                        ListTile(
-                          leading: CategoryIconBadge(
-                            category: catMap[templates[i].categoryId],
-                            size: 38,
-                          ),
-                          title: Text(
-                            templates[i].label,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(formatFull(templates[i].amount)),
-                          onTap: () => _editTemplate(templates[i]),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: 'Geser ke atas',
-                                onPressed: i == 0
-                                    ? null
-                                    : () => _moveTemplate(templates, i, -1),
-                                icon: const Icon(Icons.keyboard_arrow_up_rounded),
-                              ),
-                              IconButton(
-                                tooltip: 'Geser ke bawah',
-                                onPressed: i == templates.length - 1
-                                    ? null
-                                    : () => _moveTemplate(templates, i, 1),
-                                icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-          ),
-          const SizedBox(height: 20),
-          _SectionTitle('Data & cadangan'),
-          const SizedBox(height: 8),
-          Card(
+        ),
+      ],
+    );
+  }
+}
+
+class _AboutSection extends StatelessWidget {
+  const _AboutSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle('Tentang'),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ListTile(
-                  leading: Icon(Icons.upload_file_rounded, color: colors.primary),
-                  title: const Text(
-                    'Ekspor cadangan (JSON)',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                Text(
+                  UiStrings.appName,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: colors.ink,
                   ),
-                  subtitle: Text(
-                    settings.lastExportAt != null
-                        ? 'Terakhir: ${settings.lastExportAt!.split('T').first}'
-                        : 'Belum pernah dicadangkan',
-                  ),
-                  onTap: _busy ? null : () => _exportFile(isCsv: false),
                 ),
-                Divider(height: 1, color: colors.borderSoft),
-                ListTile(
-                  leading: Icon(Icons.table_chart_outlined, color: colors.primary),
-                  title: const Text(
-                    'Ekspor CSV',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                const SizedBox(height: 4),
+                Text(
+                  UiStrings.versionLabel,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: colors.muted,
                   ),
-                  subtitle: const Text('Buka di Excel atau Google Sheets'),
-                  onTap: _busy ? null : () => _exportFile(isCsv: true),
                 ),
-                Divider(height: 1, color: colors.borderSoft),
-                ListTile(
-                  leading: Icon(Icons.download_rounded, color: colors.primary),
-                  title: const Text(
-                    'Impor cadangan (JSON)',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: const Text('Dukung berkas backup versi web v1 & v2'),
-                  onTap: _busy ? null : _importJson,
-                ),
-                Divider(height: 1, color: colors.borderSoft),
-                ListTile(
-                  leading: Icon(Icons.delete_forever_outlined, color: colors.warmInk),
-                  title: Text(
-                    'Hapus semua data',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: colors.warmInk,
-                    ),
-                  ),
-                  onTap: _confirmResetAll,
+                const SizedBox(height: 6),
+                Text(
+                  UiStrings.privacySummary,
+                  style: TextStyle(fontSize: 13, color: colors.muted),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          _SectionTitle('Tentang'),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    UiStrings.appName,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: colors.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    UiStrings.versionLabel,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: colors.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    UiStrings.privacySummary,
-                    style: TextStyle(fontSize: 13, color: colors.muted),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

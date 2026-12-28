@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/providers.dart';
 import '../../domain/copy.dart';
@@ -9,27 +9,19 @@ import '../../domain/money.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
+import '../../widgets/segmented_control.dart';
 import '../transactions/transaction_sheet.dart';
 
-enum _HistoryFilter { all, expense, income }
-
-class HistoryScreen extends ConsumerStatefulWidget {
+class HistoryScreen extends ConsumerWidget {
   const HistoryScreen({super.key});
 
   @override
-  ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
-}
-
-class _HistoryScreenState extends ConsumerState<HistoryScreen> {
-  _HistoryFilter _filter = _HistoryFilter.all;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
-    final transactionsAsync = ref.watch(transactionsProvider);
-    final categories = ref.watch(categoriesProvider).value ?? const [];
+    final filter = ref.watch(historyFilterProvider);
+    final itemsAsync = ref.watch(historyListItemsProvider);
     final currentToday = ref.watch(todayProvider);
-    final catMap = {for (final c in categories) c.id: c};
+    final catMap = ref.watch(categoryMapProvider);
 
     return SafeArea(
       child: Column(
@@ -63,24 +55,19 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: SegmentedButton<_HistoryFilter>(
+            child: AppSegmentedControl<HistoryFilter>(
               segments: const [
-                ButtonSegment(value: _HistoryFilter.all, label: Text('Semua')),
-                ButtonSegment(
-                  value: _HistoryFilter.expense,
-                  label: Text('Keluar'),
-                ),
-                ButtonSegment(
-                  value: _HistoryFilter.income,
-                  label: Text('Masuk'),
-                ),
+                (value: HistoryFilter.all, label: 'Semua'),
+                (value: HistoryFilter.expense, label: 'Keluar'),
+                (value: HistoryFilter.income, label: 'Masuk'),
               ],
-              selected: {_filter},
-              onSelectionChanged: (sel) => setState(() => _filter = sel.first),
+              selected: filter,
+              onChanged: (next) =>
+                  ref.read(historyFilterProvider.notifier).setFilter(next),
             ),
           ),
           Expanded(
-            child: transactionsAsync.when(
+            child: itemsAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (_, _) => Center(
                 child: Padding(
@@ -91,16 +78,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   ),
                 ),
               ),
-              data: (allTxs) {
-                final filtered = allTxs.where((tx) {
-                  return switch (_filter) {
-                    _HistoryFilter.all => true,
-                    _HistoryFilter.expense => tx.type == TransactionType.expense,
-                    _HistoryFilter.income => tx.type == TransactionType.income,
-                  };
-                }).toList();
-
-                if (filtered.isEmpty) {
+              data: (items) {
+                if (items.isEmpty) {
                   return Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
@@ -124,85 +103,55 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   );
                 }
 
-                final grouped = <String, List<TransactionRecord>>{};
-                for (final tx in filtered) {
-                  grouped.putIfAbsent(tx.date, () => []).add(tx);
-                }
-                final dates = grouped.keys.toList()
-                  ..sort((a, b) => b.compareTo(a));
-
                 return ListView.builder(
+                  key: const PageStorageKey<String>('history_list'),
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                  itemCount: dates.length,
+                  addAutomaticKeepAlives: false,
+                  itemCount: items.length,
                   itemBuilder: (ctx, index) {
-                    final date = dates[index];
-                    final items = grouped[date]!;
-                    // Match allowance rules: exclude adjustment and savings transfers (goalId != null).
-                    final dailyExpense = items
-                        .where(
-                          (tx) =>
-                              tx.type == TransactionType.expense &&
-                              tx.goalId == null,
-                        )
-                        .fold<int>(0, (sum, tx) => sum + tx.amount);
-
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    formatHistoryDayHeader(date, currentToday),
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                      color: colors.muted,
-                                    ),
-                                  ),
+                    final item = items[index];
+                    return switch (item) {
+                      HistoryDateHeader() => Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          4,
+                          item.hasTopGap ? 14 : 0,
+                          4,
+                          6,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                formatHistoryDayHeader(item.date, currentToday),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: colors.muted,
                                 ),
-                                if (dailyExpense > 0)
-                                  Text(
-                                    'Keluar ${formatHeroShort(dailyExpense)}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                      color: colors.muted,
-                                    ),
-                                  ),
-                              ],
+                              ),
                             ),
-                          ),
-                          Card(
-                            child: Column(
-                              children: [
-                                for (var i = 0; i < items.length; i++) ...[
-                                  if (i > 0)
-                                    Divider(
-                                      height: 1,
-                                      indent: 64,
-                                      color: colors.borderSoft,
-                                    ),
-                                  _HistoryRow(
-                                    tx: items[i],
-                                    category: items[i].categoryId != null
-                                        ? catMap[items[i].categoryId]
-                                        : null,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
+                            if (item.dailyExpense > 0)
+                              Text(
+                                'Keluar ${formatHeroShort(item.dailyExpense)}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                  color: colors.muted,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    );
+                      HistoryTxItem() => _GroupedHistoryRow(
+                        item: item,
+                        category: item.tx.categoryId != null
+                            ? catMap[item.tx.categoryId]
+                            : null,
+                      ),
+                    };
                   },
                 );
               },
@@ -214,11 +163,61 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 }
 
+class _GroupedHistoryRow extends StatelessWidget {
+  const _GroupedHistoryRow({required this.item, required this.category});
+
+  final HistoryTxItem item;
+  final CategoryRecord? category;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final radius = BorderRadius.vertical(
+      top: item.isFirst ? const Radius.circular(18) : Radius.zero,
+      bottom: item.isLast ? const Radius.circular(18) : Radius.zero,
+    );
+    final side = BorderSide(color: colors.border);
+
+    return Material(
+      color: colors.surface,
+      borderRadius: radius,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border(
+            left: side,
+            right: side,
+            top: item.isFirst ? side : BorderSide.none,
+            bottom: item.isLast ? side : BorderSide.none,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!item.isFirst)
+              Divider(height: 1, indent: 64, color: colors.borderSoft),
+            _HistoryRow(
+              tx: item.tx,
+              category: category,
+              borderRadius: radius,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _HistoryRow extends ConsumerWidget {
-  const _HistoryRow({required this.tx, required this.category});
+  const _HistoryRow({
+    required this.tx,
+    required this.category,
+    required this.borderRadius,
+  });
 
   final TransactionRecord tx;
   final CategoryRecord? category;
+  final BorderRadius borderRadius;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -234,7 +233,7 @@ class _HistoryRow extends ConsumerWidget {
               : '$minusSign${formatFull(tx.amount)}');
 
     final tile = InkWell(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: borderRadius,
       onTap: isAdjustment
           ? null
           : () => showTransactionSheet(context, existing: tx),
@@ -320,7 +319,7 @@ class _HistoryRow extends ConsumerWidget {
         padding: const EdgeInsets.only(right: 20),
         decoration: BoxDecoration(
           color: colors.warm,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: borderRadius,
         ),
         child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
       ),

@@ -8,6 +8,34 @@ import '../../theme/app_theme.dart';
 import '../../widgets/mascot.dart';
 import '../../widgets/progress_bar.dart';
 
+BoxDecoration _heroDecoration(
+  AppColors colors, {
+  required bool isWarm,
+  required bool isDark,
+}) {
+  if (isDark) {
+    return BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: isWarm
+            ? [colors.warm, colors.warmGradientEnd]
+            : [colors.heroGradientStart, colors.heroGradientEnd],
+      ),
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(
+        color: isWarm
+            ? const Color(0x40F29B82)
+            : (colors.heroBorder ?? colors.border),
+      ),
+    );
+  }
+  return BoxDecoration(
+    color: isWarm ? colors.warm : colors.heroBg,
+    borderRadius: BorderRadius.circular(22),
+  );
+}
+
 class HeroCard extends StatelessWidget {
   const HeroCard({
     super.key,
@@ -27,10 +55,11 @@ class HeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isWarm =
         state.state == HomeStateKind.tanggalTua ||
         state.state == HomeStateKind.over;
-    final background = isWarm ? colors.warm : colors.heroBg;
+    final decoration = _heroDecoration(colors, isWarm: isWarm, isDark: isDark);
     final mascotCopy = getMascotCopy(
       state: state.state,
       today: today,
@@ -40,13 +69,7 @@ class HeroCard extends StatelessWidget {
     if (state.state == HomeStateKind.paydayNeeded) {
       return Container(
         padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: colors.border.withValues(alpha: 0.12),
-          ),
-        ),
+        decoration: decoration,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -113,10 +136,7 @@ class HeroCard extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(22),
-      ),
+      decoration: decoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

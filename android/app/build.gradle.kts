@@ -51,6 +51,21 @@ kotlin {
     }
 }
 
+val targetPlatformProp = project.findProperty("target-platform")?.toString()
+val isSplitPerAbi = project.findProperty("split-per-abi")?.toString()?.toBoolean() == true
+if (!isSplitPerAbi && !targetPlatformProp.isNullOrBlank()) {
+    val abiMap = mapOf(
+        "android-arm" to "armeabi-v7a",
+        "android-arm64" to "arm64-v8a",
+        "android-x64" to "x86_64",
+    )
+    val targetAbis = targetPlatformProp.split(",").mapNotNull { abiMap[it.trim()] }.toSet()
+    val excludedAbis = abiMap.values.filterNot { it in targetAbis }
+    if (targetAbis.isNotEmpty() && excludedAbis.isNotEmpty()) {
+        android.packaging.jniLibs.excludes.addAll(excludedAbis.map { "lib/$it/**" })
+    }
+}
+
 flutter {
     source = "../.."
 }

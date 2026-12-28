@@ -3,6 +3,14 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 part 'database.g.dart';
 
+@TableIndex(
+  name: 'idx_transactions_date_occurred',
+  columns: {#date, #occurredAt},
+)
+@TableIndex(
+  name: 'idx_transactions_type_date',
+  columns: {#type, #date, #occurredAt},
+)
 class Transactions extends Table {
   TextColumn get id => text()();
   TextColumn get type => text()();
@@ -124,5 +132,19 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'tanggal_tua_db'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createIndex(idxTransactionsDateOccurred);
+        await m.createIndex(idxTransactionsTypeDate);
+      }
+    },
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA journal_mode = WAL;');
+    },
+  );
 }

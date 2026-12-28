@@ -1,13 +1,11 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/providers.dart';
 import '../../domain/copy.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
-import '../../domain/parser/keywords.dart';
-import '../../domain/parser/parse_quick_add.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
@@ -16,65 +14,173 @@ import 'hero_card.dart';
 import 'quick_add_bar.dart';
 import 'quick_chips.dart';
 
-class HomeScreen extends ConsumerStatefulWidget {
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ready = ref.watch(
+      settingsProvider.select((s) => s.value != null),
+    ) && ref.watch(homeStateProvider.select((h) => h != null));
+
+    if (!ready) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    return Column(
+      children: [
+        Expanded(
+          child: SafeArea(
+            bottom: false,
+            child: ListView(
+              key: const PageStorageKey<String>('home_list'),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              children: const [
+                _HomeHeader(),
+                SizedBox(height: 12),
+                _PaydayBannerSection(),
+                _HeroSection(),
+                SizedBox(height: 16),
+                _QuickChipsSection(),
+                SizedBox(height: 16),
+                _TodayTransactionsSection(),
+              ],
+            ),
+          ),
+        ),
+        const QuickAddBar(),
+      ],
+    );
+  }
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
-  final _quickController = TextEditingController();
-  final _quickFocus = FocusNode();
-  String? _quickHint;
+class _HomeHeader extends StatelessWidget {
+  const _HomeHeader();
 
   @override
-  void dispose() {
-    _quickController.dispose();
-    _quickFocus.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submitQuickAdd() async {
-    final settings = ref.read(settingsProvider).value;
-    final categories = ref.read(categoriesProvider).value ?? const [];
-    final currentToday = ref.read(todayProvider);
-    if (settings == null) return;
-
-    final result = parseQuickAdd(
-      _quickController.text,
-      today: currentToday,
-      categories: categories,
-      openingDate: settings.openingDate,
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Row(
+      children: [
+        const RecehMascot(size: 32),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            UiStrings.appName,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: colors.ink,
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 48,
+          height: 48,
+          child: IconButton.outlined(
+            onPressed: () => showTransactionSheet(context),
+            tooltip: 'Tambah transaksi',
+            style: IconButton.styleFrom(
+              side: BorderSide(color: colors.border),
+              backgroundColor: colors.surface,
+            ),
+            icon: Icon(Icons.add_rounded, color: colors.ink),
+          ),
+        ),
+      ],
     );
-
-    switch (result) {
-      case ParseFailure(:final hint):
-        setState(() => _quickHint = hint);
-      case ParseSuccess():
-        final messenger = ScaffoldMessenger.of(context);
-        final repo = ref.read(repositoryProvider);
-        final created = await repo.addTransaction(
-          type: result.type,
-          amount: result.amount,
-          categoryId: result.categoryId,
-          note: result.note,
-          date: result.date,
-          source: TransactionSource.quick,
-        );
-        HapticFeedback.lightImpact();
-        if (!mounted) return;
-        _quickController.clear();
-        setState(() => _quickHint = null);
-        showUndoSnackBar(
-          messenger: messenger,
-          message: 'Tercatat: ${created.note} ${formatHeroShort(created.amount)}',
-          onUndo: () => repo.deleteTransaction(created.id),
-        );
-    }
   }
+}
 
-  Future<void> _tapTemplate(TemplateRecord tpl) async {
+class _PaydayBannerSection extends ConsumerWidget {
+  const _PaydayBannerSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final showBanner = ref.watch(paydayRolledBannerProvider);
+    if (!showBanner) return const SizedBox.shrink();
+    final colors = context.appColors;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                Icons.account_balance_wallet_rounded,
+                size: 20,
+                color: colors.primary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  UiStrings.paydayPrompt,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  ref.read(paydayRolledBannerProvider.notifier).dismiss();
+                  showTransactionSheet(
+                    context,
+                    initialType: TransactionType.income,
+                  );
+                },
+                child: const Text('Catat'),
+              ),
+              IconButton(
+                onPressed: () =>
+                    ref.read(paydayRolledBannerProvider.notifier).dismiss(),
+                tooltip: 'Tutup',
+                icon: const Icon(Icons.close_rounded, size: 18),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroSection extends ConsumerWidget {
+  const _HeroSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final homeState = ref.watch(homeStateProvider);
+    final nextPayday = ref.watch(
+      settingsProvider.select((s) => s.value?.nextPayday),
+    );
+    final currentToday = ref.watch(todayProvider);
+    if (homeState == null || nextPayday == null) return const SizedBox.shrink();
+
+    return HeroCard(
+      state: homeState,
+      nextPayday: nextPayday,
+      today: currentToday,
+      onRecordIncome: () => showTransactionSheet(
+        context,
+        initialType: TransactionType.income,
+      ),
+      onEditPayday: () => ref.read(activeTabProvider.notifier).setTab(2),
+    );
+  }
+}
+
+class _QuickChipsSection extends ConsumerWidget {
+  const _QuickChipsSection();
+
+  Future<void> _tapTemplate(
+    BuildContext context,
+    WidgetRef ref,
+    TemplateRecord tpl,
+  ) async {
     final currentToday = ref.read(todayProvider);
     final messenger = ScaffoldMessenger.of(context);
     final repo = ref.read(repositoryProvider);
@@ -88,7 +194,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
     await repo.incrementTemplateUsage(tpl.id);
     HapticFeedback.lightImpact();
-    if (!mounted) return;
     showUndoSnackBar(
       messenger: messenger,
       message: 'Tercatat: ${created.note} ${formatHeroShort(created.amount)}',
@@ -96,12 +201,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Future<void> _openAddTemplateSheet() async {
-    final categories = ref.read(categoriesProvider).value ?? const [];
-    final expenseCats = getSelectableCategories(categories, CategoryKind.expense);
+  Future<void> _openAddTemplateSheet(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final expenseCats = ref.read(
+      selectableCategoriesProvider(CategoryKind.expense),
+    );
     final labelCtrl = TextEditingController();
     final amountCtrl = TextEditingController();
-    var selectedCatId = expenseCats.isNotEmpty ? expenseCats.first.id : 'cat-jajan';
+    var selectedCatId = expenseCats.isNotEmpty
+        ? expenseCats.first.id
+        : 'cat-jajan';
     String? error;
 
     await showModalBottomSheet<void>(
@@ -109,6 +220,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      sheetAnimationStyle: sheetAnimationStyleFor(context),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
           final colors = ctx.appColors;
@@ -154,16 +266,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: expenseCats.map((cat) {
-                      final active = cat.id == selectedCatId;
-                      return ChoiceChip(
-                        selected: active,
-                        showCheckmark: false,
-                        label: Text(cat.name),
-                        onSelected: (_) =>
-                            setModalState(() => selectedCatId = cat.id),
-                      );
-                    }).toList(),
+                    children: expenseCats
+                        .map(
+                          (cat) => CategoryChip(
+                            label: cat.name,
+                            selected: cat.id == selectedCatId,
+                            onTap: () =>
+                                setModalState(() => selectedCatId = cat.id),
+                          ),
+                        )
+                        .toList(),
                   ),
                   if (error != null) ...[
                     const SizedBox(height: 10),
@@ -208,262 +320,128 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final topTemplates = ref.watch(topTemplatesProvider);
+    return QuickChips(
+      topTemplates: topTemplates,
+      onTapTemplate: (tpl) => _tapTemplate(context, ref, tpl),
+      onAddTemplate: () => _openAddTemplateSheet(context, ref),
+    );
+  }
+}
+
+class _TodayTransactionsSection extends ConsumerWidget {
+  const _TodayTransactionsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
-    final settings = ref.watch(settingsProvider).value;
-    final homeState = ref.watch(homeStateProvider);
-    final categories = ref.watch(categoriesProvider).value ?? const [];
-    final templates = ref.watch(templatesProvider).value ?? const [];
-    final transactions = ref.watch(transactionsProvider).value ?? const [];
-    final currentToday = ref.watch(todayProvider);
-    final showPaydayBanner = ref.watch(paydayRolledBannerProvider);
+    final todayTxs = ref.watch(todayTopTransactionsProvider).value ?? const [];
+    final catMap = ref.watch(categoryMapProvider);
 
-    if (settings == null || homeState == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    final catMap = {for (final c in categories) c.id: c};
-    final todayTxs = transactions
-        .where((tx) => tx.date == currentToday)
-        .take(3)
-        .toList();
-
-    return Column(
-      children: [
-        Expanded(
-          child: SafeArea(
-            bottom: false,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    const RecehMascot(size: 32),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        UiStrings.appName,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: colors.ink,
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: IconButton.outlined(
-                        onPressed: () => showTransactionSheet(context),
-                        tooltip: 'Tambah transaksi',
-                        style: IconButton.styleFrom(
-                          side: BorderSide(color: colors.border),
-                          backgroundColor: colors.surface,
-                        ),
-                        icon: Icon(Icons.add_rounded, color: colors.ink),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (showPaydayBanner) ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.account_balance_wallet_rounded,
-                            size: 20,
-                            color: colors.primary,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              UiStrings.paydayPrompt,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: colors.ink,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              ref
-                                  .read(paydayRolledBannerProvider.notifier)
-                                  .dismiss();
-                              showTransactionSheet(
-                                context,
-                                initialType: TransactionType.income,
-                              );
-                            },
-                            child: const Text('Catat'),
-                          ),
-                          IconButton(
-                            onPressed: () => ref
-                                .read(paydayRolledBannerProvider.notifier)
-                                .dismiss(),
-                            tooltip: 'Tutup',
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                          ),
-                        ],
-                      ),
+                Expanded(
+                  child: Text(
+                    UiStrings.todaySectionTitle,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: colors.ink,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                ],
-                HeroCard(
-                  state: homeState,
-                  nextPayday: settings.nextPayday,
-                  today: currentToday,
-                  onRecordIncome: () => showTransactionSheet(
-                    context,
-                    initialType: TransactionType.income,
-                  ),
-                  onEditPayday: () =>
-                      ref.read(activeTabProvider.notifier).setTab(2),
                 ),
-                const SizedBox(height: 16),
-                QuickChips(
-                  templates: templates,
-                  onTapTemplate: _tapTemplate,
-                  onAddTemplate: _openAddTemplateSheet,
-                ),
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                UiStrings.todaySectionTitle,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  color: colors.ink,
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () => ref
-                                  .read(activeTabProvider.notifier)
-                                  .setTab(1),
-                              child: const Text(UiStrings.seeAllLink),
-                            ),
-                          ],
-                        ),
-                        if (todayTxs.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(0, 6, 4, 8),
-                            child: Text(
-                              UiStrings.emptyToday,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: colors.muted,
-                              ),
-                            ),
-                          )
-                        else
-                          ...todayTxs.map((tx) {
-                            final cat = tx.categoryId != null
-                                ? catMap[tx.categoryId]
-                                : null;
-                            final isIncome = tx.type == TransactionType.income;
-                            final isAdj = tx.type == TransactionType.adjustment;
-                            final amountLabel = isAdj
-                                ? formatFull(tx.amount)
-                                : (isIncome
-                                      ? '+${formatFull(tx.amount)}'
-                                      : '$minusSign${formatFull(tx.amount)}');
-                            return InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: isAdj
-                                  ? null
-                                  : () => showTransactionSheet(
-                                      context,
-                                      existing: tx,
-                                    ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 8,
-                                  horizontal: 2,
-                                ),
-                                child: Row(
-                                  children: [
-                                    CategoryIconBadge(category: cat, size: 38),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            tx.note,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                              color: colors.ink,
-                                            ),
-                                          ),
-                                          Text(
-                                            isAdj
-                                                ? 'Koreksi saldo'
-                                                : (cat?.name ?? 'Lainnya'),
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: colors.muted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      amountLabel,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w800,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                        color: isIncome
-                                            ? colors.primary
-                                            : colors.ink,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }),
-                      ],
-                    ),
-                  ),
+                TextButton(
+                  onPressed: () =>
+                      ref.read(activeTabProvider.notifier).setTab(1),
+                  child: const Text(UiStrings.seeAllLink),
                 ),
               ],
             ),
-          ),
+            if (todayTxs.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 6, 4, 8),
+                child: Text(
+                  UiStrings.emptyToday,
+                  style: TextStyle(fontSize: 14, color: colors.muted),
+                ),
+              )
+            else
+              ...todayTxs.map((tx) {
+                final cat = tx.categoryId != null
+                    ? catMap[tx.categoryId]
+                    : null;
+                final isIncome = tx.type == TransactionType.income;
+                final isAdj = tx.type == TransactionType.adjustment;
+                final amountLabel = isAdj
+                    ? formatFull(tx.amount)
+                    : (isIncome
+                          ? '+${formatFull(tx.amount)}'
+                          : '$minusSign${formatFull(tx.amount)}');
+                return InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: isAdj
+                      ? null
+                      : () => showTransactionSheet(context, existing: tx),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 2,
+                    ),
+                    child: Row(
+                      children: [
+                        CategoryIconBadge(category: cat, size: 38),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tx.note,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.ink,
+                                ),
+                              ),
+                              Text(
+                                isAdj
+                                    ? 'Koreksi saldo'
+                                    : (cat?.name ?? 'Lainnya'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          amountLabel,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: isIncome ? colors.primary : colors.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+          ],
         ),
-        QuickAddBar(
-          controller: _quickController,
-          focusNode: _quickFocus,
-          hintMessage: _quickHint,
-          onSubmit: _submitQuickAdd,
-          onChanged: (_) {
-            if (_quickHint != null) setState(() => _quickHint = null);
-          },
-        ),
-      ],
+      ),
     );
   }
 }

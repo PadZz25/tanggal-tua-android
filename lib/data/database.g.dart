@@ -3785,6 +3785,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $GoalsTable goals = $GoalsTable(this);
   late final $DayMarksTable dayMarks = $DayMarksTable(this);
   late final $BudgetsTable budgets = $BudgetsTable(this);
+  late final Index idxTransactionsDateOccurred = Index(
+    'idx_transactions_date_occurred',
+    'CREATE INDEX idx_transactions_date_occurred ON transactions (date, occurred_at)',
+  );
+  late final Index idxTransactionsTypeDate = Index(
+    'idx_transactions_type_date',
+    'CREATE INDEX idx_transactions_type_date ON transactions (type, date, occurred_at)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3797,6 +3805,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     goals,
     dayMarks,
     budgets,
+    idxTransactionsDateOccurred,
+    idxTransactionsTypeDate,
   ];
 }
 

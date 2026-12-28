@@ -7,9 +7,9 @@ import '../../domain/copy.dart';
 import '../../domain/dates.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
-import '../../domain/parser/keywords.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
+import '../../widgets/segmented_control.dart';
 
 void showUndoSnackBar({
   required ScaffoldMessengerState messenger,
@@ -42,6 +42,7 @@ Future<void> showTransactionSheet(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
+    sheetAnimationStyle: sheetAnimationStyleFor(context),
     builder: (ctx) => TransactionSheet(
       existing: existing,
       initialType: initialType,
@@ -97,14 +98,7 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
     super.dispose();
   }
 
-  String _ensureCategoryForType(
-    List<CategoryRecord> categories,
-    TransactionType type,
-  ) {
-    final kind = type == TransactionType.income
-        ? CategoryKind.income
-        : CategoryKind.expense;
-    final selectable = getSelectableCategories(categories, kind);
+  String _ensureCategoryForType(List<CategoryRecord> selectable) {
     if (_selectedCategoryId != null &&
         selectable.any((c) => c.id == _selectedCategoryId)) {
       return _selectedCategoryId!;
@@ -133,7 +127,7 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
     }
   }
 
-  Future<void> _save(List<CategoryRecord> categories) async {
+  Future<void> _save(List<CategoryRecord> selectable) async {
     final parsedAmount = parseNominalInput(_amountController.text);
     if (parsedAmount == null || !isValidAmount(parsedAmount)) {
       setState(() => _errorText = 'Masukkan nominal antara Rp 1 dan Rp 1 miliar.');
@@ -145,7 +139,7 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
       _errorText = null;
     });
 
-    final categoryId = _ensureCategoryForType(categories, _type);
+    final categoryId = _ensureCategoryForType(selectable);
     final rawNote = _noteController.text.trim();
     final note = rawNote.isNotEmpty
         ? rawNote
@@ -244,16 +238,15 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
       );
     }
 
-    final categories = ref.watch(categoriesProvider).value ?? const [];
-    final settings = ref.watch(settingsProvider).value;
-    final currentToday = ref.watch(todayProvider);
-    final openingDate = settings?.openingDate ?? currentToday;
     final kind = _type == TransactionType.income
         ? CategoryKind.income
         : CategoryKind.expense;
-    final selectable = getSelectableCategories(categories, kind);
-    final activeCategoryId = _ensureCategoryForType(categories, _type);
-    final previewAmount = parseNominalInput(_amountController.text);
+    final selectable = ref.watch(selectableCategoriesProvider(kind));
+    final currentToday = ref.watch(todayProvider);
+    final openingDate =
+        ref.watch(settingsProvider.select((s) => s.value?.openingDate)) ??
+        currentToday;
+    final activeCategoryId = _ensureCategoryForType(selectable);
 
     return Padding(
       padding: EdgeInsets.only(
@@ -276,21 +269,15 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            SegmentedButton<TransactionType>(
+            AppSegmentedControl<TransactionType>(
               segments: const [
-                ButtonSegment(
-                  value: TransactionType.expense,
-                  label: Text('Pengeluaran'),
-                ),
-                ButtonSegment(
-                  value: TransactionType.income,
-                  label: Text('Pemasukan'),
-                ),
+                (value: TransactionType.expense, label: 'Pengeluaran'),
+                (value: TransactionType.income, label: 'Pemasukan'),
               ],
-              selected: {_type},
-              onSelectionChanged: (selection) {
+              selected: _type,
+              onChanged: (next) {
                 setState(() {
-                  _type = selection.first;
+                  _type = next;
                   _selectedCategoryId = null;
                 });
               },
@@ -309,13 +296,28 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
               controller: _amountController,
               keyboardType: TextInputType.text,
               textInputAction: TextInputAction.next,
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 hintText: 'Contoh: 18rb atau 25000',
-                helperText: previewAmount != null && isValidAmount(previewAmount)
-                    ? 'Terbaca: ${formatFull(previewAmount)}'
-                    : null,
               ),
-              onChanged: (_) => setState(() => _errorText = null),
+              onChanged: (_) {
+                if (_errorText != null) setState(() => _errorText = null);
+              },
+            ),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _amountController,
+              builder: (context, value, _) {
+                final previewAmount = parseNominalInput(value.text);
+                if (previewAmount == null || !isValidAmount(previewAmount)) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(left: 14, top: 6),
+                  child: Text(
+                    'Terbaca: ${formatFull(previewAmount)}',
+                    style: TextStyle(fontSize: 12, color: colors.muted),
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 16),
             Text(
@@ -330,31 +332,17 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: selectable.map((cat) {
-                final selected = cat.id == activeCategoryId;
-                return ChoiceChip(
-                  selected: selected,
-                  showCheckmark: false,
-                  avatar: Icon(
-                    iconDataForCategory(cat.icon),
-                    size: 16,
-                    color: selected ? colors.primary : colors.muted,
-                  ),
-                  label: Text(cat.name),
-                  selectedColor: colors.primaryTint,
-                  backgroundColor: colors.surface,
-                  side: BorderSide(
-                    color: selected ? colors.primary : colors.border,
-                    width: selected ? 1.5 : 1,
-                  ),
-                  labelStyle: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: selected ? colors.primary : colors.ink,
-                  ),
-                  materialTapTargetSize: MaterialTapTargetSize.padded,
-                  onSelected: (_) => setState(() => _selectedCategoryId = cat.id),
-                );
-              }).toList(),
+              children: selectable
+                  .map(
+                    (cat) => CategoryChip(
+                      label: cat.name,
+                      iconName: cat.icon,
+                      selected: cat.id == activeCategoryId,
+                      onTap: () =>
+                          setState(() => _selectedCategoryId = cat.id),
+                    ),
+                  )
+                  .toList(),
             ),
             const SizedBox(height: 16),
             Text(
@@ -396,7 +384,7 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
             ],
             const SizedBox(height: 18),
             FilledButton(
-              onPressed: _saving ? null : () => _save(categories),
+              onPressed: _saving ? null : () => _save(selectable),
               child: Text(_saving ? 'Menyimpan...' : 'Simpan'),
             ),
             if (existing != null) ...[

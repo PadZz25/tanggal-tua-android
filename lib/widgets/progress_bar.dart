@@ -7,34 +7,55 @@ class HeroProgressBar extends StatelessWidget {
     required this.trackColor,
     required this.fillColor,
     this.height = 8,
+    this.semanticLabel,
   });
 
   final double ratio;
   final Color trackColor;
   final Color fillColor;
   final double height;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     final clamped = ratio.clamp(0.0, 1.0);
-    return Semantics(
-      label: 'Pemakaian jatah hari ini ${(clamped * 100).round()} persen',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(height / 2),
-        child: Container(
-          height: height,
-          width: double.infinity,
-          color: trackColor,
-          alignment: Alignment.centerLeft,
-          child: FractionallySizedBox(
-            widthFactor: clamped,
-            child: Container(
-              height: height,
-              color: fillColor,
-            ),
-          ),
+    final radius = BorderRadius.circular(height / 2);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+    final bar = RepaintBoundary(
+      child: SizedBox(
+        height: height,
+        width: double.infinity,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: trackColor, borderRadius: radius),
+          child: clamped <= 0.0
+              ? null
+              : Align(
+                  alignment: Alignment.centerLeft,
+                  child: AnimatedFractionallySizedBox(
+                    duration: disableAnimations
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    widthFactor: clamped,
+                    heightFactor: 1.0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: fillColor,
+                        borderRadius: radius,
+                      ),
+                    ),
+                  ),
+                ),
         ),
       ),
+    );
+
+    return Semantics(
+      label:
+          semanticLabel ??
+          'Pemakaian jatah hari ini ${(clamped * 100).round()} persen',
+      child: bar,
     );
   }
 }

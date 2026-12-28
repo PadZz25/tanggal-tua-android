@@ -1,23 +1,72 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/providers.dart';
 import '../../domain/copy.dart';
+import '../../domain/models.dart';
+import '../../domain/money.dart';
+import '../../domain/parser/parse_quick_add.dart';
 import '../../theme/app_theme.dart';
+import '../transactions/transaction_sheet.dart';
 
-class QuickAddBar extends StatelessWidget {
-  const QuickAddBar({
-    super.key,
-    required this.controller,
-    required this.focusNode,
-    required this.hintMessage,
-    required this.onSubmit,
-    required this.onChanged,
-  });
+class QuickAddBar extends ConsumerStatefulWidget {
+  const QuickAddBar({super.key});
 
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final String? hintMessage;
-  final VoidCallback onSubmit;
-  final ValueChanged<String> onChanged;
+  @override
+  ConsumerState<QuickAddBar> createState() => _QuickAddBarState();
+}
+
+class _QuickAddBarState extends ConsumerState<QuickAddBar> {
+  final _controller = TextEditingController();
+  final _focusNode = FocusNode();
+  String? _hintMessage;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitQuickAdd() async {
+    final openingDate = ref.read(settingsProvider).value?.openingDate;
+    final categories = ref.read(categoriesProvider).value ?? const [];
+    final currentToday = ref.read(todayProvider);
+    if (openingDate == null) return;
+
+    final result = parseQuickAdd(
+      _controller.text,
+      today: currentToday,
+      categories: categories,
+      openingDate: openingDate,
+    );
+
+    switch (result) {
+      case ParseFailure(:final hint):
+        setState(() => _hintMessage = hint);
+      case ParseSuccess():
+        final messenger = ScaffoldMessenger.of(context);
+        final repo = ref.read(repositoryProvider);
+        final created = await repo.addTransaction(
+          type: result.type,
+          amount: result.amount,
+          categoryId: result.categoryId,
+          note: result.note,
+          date: result.date,
+          source: TransactionSource.quick,
+        );
+        HapticFeedback.lightImpact();
+        if (!mounted) return;
+        _controller.clear();
+        if (_hintMessage != null) setState(() => _hintMessage = null);
+        showUndoSnackBar(
+          messenger: messenger,
+          message: 'Tercatat: ${created.note} ${formatHeroShort(created.amount)}',
+          onUndo: () => repo.deleteTransaction(created.id),
+        );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,11 +81,11 @@ class QuickAddBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (hintMessage != null) ...[
+          if (_hintMessage != null) ...[
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
-                hintMessage!,
+                _hintMessage!,
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -51,11 +100,15 @@ class QuickAddBar extends StatelessWidget {
                 child: Semantics(
                   label: UiStrings.quickInputLabel,
                   child: TextField(
-                    controller: controller,
-                    focusNode: focusNode,
+                    controller: _controller,
+                    focusNode: _focusNode,
                     textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => onSubmit(),
-                    onChanged: onChanged,
+                    onSubmitted: (_) => _submitQuickAdd(),
+                    onChanged: (_) {
+                      if (_hintMessage != null) {
+                        setState(() => _hintMessage = null);
+                      }
+                    },
                     decoration: const InputDecoration(
                       hintText: UiStrings.quickInputPlaceholder,
                       isDense: true,
@@ -76,7 +129,7 @@ class QuickAddBar extends StatelessWidget {
                     padding: EdgeInsets.zero,
                     minimumSize: const Size(48, 48),
                   ),
-                  onPressed: onSubmit,
+                  onPressed: _submitQuickAdd,
                   child: const Icon(
                     Icons.arrow_upward_rounded,
                     semanticLabel: 'Simpan transaksi cepat',

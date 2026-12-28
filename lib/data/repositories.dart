@@ -201,13 +201,69 @@ class TanggalTuaRepository {
     return true;
   }
 
-  Stream<List<TransactionRecord>> watchAllTransactions() {
-    return (db.select(db.transactions)..orderBy([
-          (t) => OrderingTerm.desc(t.date),
-          (t) => OrderingTerm.desc(t.occurredAt),
-        ]))
+  Stream<({int currentBalance, int spentToday})> watchBalances({
+    required int openingBalance,
+    required String openingDate,
+    required String today,
+  }) {
+    return db
+        .customSelect(
+          '''
+          SELECT
+            COALESCE(SUM(CASE
+              WHEN date >= ?1 AND type IN ('income', 'adjustment') THEN amount
+              WHEN date >= ?1 AND type = 'expense' THEN -amount
+              ELSE 0
+            END), 0) AS delta,
+            COALESCE(SUM(CASE
+              WHEN date = ?2 AND type = 'expense' AND goal_id IS NULL THEN amount
+              ELSE 0
+            END), 0) AS spent_today
+          FROM transactions
+          ''',
+          variables: [
+            Variable.withString(openingDate),
+            Variable.withString(today),
+          ],
+          readsFrom: {db.transactions},
+        )
+        .watchSingle()
+        .map(
+          (row) => (
+            currentBalance: openingBalance + row.read<int>('delta'),
+            spentToday: row.read<int>('spent_today'),
+          ),
+        );
+  }
+
+  Stream<List<TransactionRecord>> watchTodayTopTransactions(
+    String today, {
+    int limit = 3,
+  }) {
+    return (db.select(db.transactions)
+          ..where((t) => t.date.equals(today))
+          ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])
+          ..limit(limit))
         .watch()
         .map((rows) => rows.map(mapTransaction).toList());
+  }
+
+  Stream<List<TransactionRecord>> watchTransactions({
+    TransactionType? filterType,
+  }) {
+    final query = db.select(db.transactions);
+    if (filterType != null) {
+      query.where((t) => t.type.equals(filterType.name));
+    }
+    query.orderBy([
+      (t) => OrderingTerm.desc(t.date),
+      (t) => OrderingTerm.desc(t.occurredAt),
+    ]);
+    return query.watch().map((rows) => rows.map(mapTransaction).toList());
+  }
+
+  Stream<List<TransactionRecord>> watchAllTransactions() {
+    return watchTransactions();
   }
 
   Future<List<TransactionRecord>> getAllTransactions() async {

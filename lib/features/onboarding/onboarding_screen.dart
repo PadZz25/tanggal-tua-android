@@ -10,6 +10,8 @@ import '../../domain/models.dart';
 import '../../domain/money.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/mascot.dart';
+import '../../widgets/progress_bar.dart';
+import '../../widgets/segmented_control.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
@@ -146,14 +148,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: (_step + 1) / 3,
-                  minHeight: 6,
-                  backgroundColor: colors.borderSoft,
-                  valueColor: AlwaysStoppedAnimation(colors.primary),
-                ),
+              HeroProgressBar(
+                ratio: (_step + 1) / 3,
+                trackColor: colors.borderSoft,
+                fillColor: colors.primary,
+                height: 6,
+                semanticLabel: 'Langkah ${_step + 1} dari 3',
               ),
               const SizedBox(height: 28),
               Expanded(
@@ -285,24 +285,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           style: TextStyle(fontSize: 14, color: colors.muted),
                         ),
                         const SizedBox(height: 24),
-                        SegmentedButton<ThemePreference>(
+                        AppSegmentedControl<ThemePreference>(
                           segments: const [
-                            ButtonSegment(
-                              value: ThemePreference.system,
-                              label: Text('Sistem'),
-                            ),
-                            ButtonSegment(
-                              value: ThemePreference.light,
-                              label: Text('Terang'),
-                            ),
-                            ButtonSegment(
-                              value: ThemePreference.dark,
-                              label: Text('Gelap'),
-                            ),
+                            (value: ThemePreference.system, label: 'Sistem'),
+                            (value: ThemePreference.light, label: 'Terang'),
+                            (value: ThemePreference.dark, label: 'Gelap'),
                           ],
-                          selected: {_theme},
-                          onSelectionChanged: (selection) async {
-                            final next = selection.first;
+                          selected: _theme,
+                          onChanged: (next) async {
                             setState(() => _theme = next);
                             await ref.read(repositoryProvider).updateSettings(
                                   SettingsEntriesCompanion(
@@ -314,10 +304,26 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         const SizedBox(height: 24),
                         Container(
                           padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: colors.heroBg,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
+                          decoration: Theme.of(context).brightness ==
+                                  Brightness.dark
+                              ? BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      colors.heroGradientStart,
+                                      colors.heroGradientEnd,
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: colors.heroBorder ?? colors.border,
+                                  ),
+                                )
+                              : BoxDecoration(
+                                  color: colors.heroBg,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [

@@ -90,7 +90,7 @@ void main() {
       const Offset(0, -800),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Versi 0.1.0+1'), findsOneWidget);
+    expect(find.text('Versi 0.1.1+2'), findsOneWidget);
   });
 
   testWidgets('Batalkan SnackBar auto-dismisses after 3 seconds without swipe', (

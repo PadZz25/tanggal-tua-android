@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:drift/drift.dart';
 
@@ -15,6 +16,12 @@ final RegExp _dateRegex = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 final RegExp _timeRegex = RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$');
 
 enum ImportMode { merge, replace }
+
+Future<String> _encodeJsonInIsolate(Map<String, dynamic> payload) =>
+    Isolate.run(() => const JsonEncoder.withIndent('  ').convert(payload));
+
+Future<Object?> _decodeJsonInIsolate(String rawJson) =>
+    Isolate.run(() => jsonDecode(rawJson));
 
 Future<String> exportToJson(AppDatabase db, {String? nowIso}) async {
   await ensureSeeded(db);
@@ -134,7 +141,7 @@ Future<String> exportToJson(AppDatabase db, {String? nowIso}) async {
         .toList(),
   };
 
-  return const JsonEncoder.withIndent('  ').convert(payload);
+  return _encodeJsonInIsolate(payload);
 }
 
 String _escapeCsvCell(Object value) {
@@ -474,7 +481,7 @@ Future<int> importFromJson(
 
   Object? decoded;
   try {
-    decoded = jsonDecode(rawJson);
+    decoded = await _decodeJsonInIsolate(rawJson);
   } catch (_) {
     throw const FormatException('Format JSON tidak valid.');
   }
