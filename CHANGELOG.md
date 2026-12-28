@@ -11,7 +11,7 @@ Versi awal aplikasi Android (`0.1.0+1`) dengan cakupan MVP F1-F10.
 ### Added
 - Onboarding 3 langkah: saldo awal, jadwal kiriman berikutnya (opsi ulangi bulanan), pilihan tema, dan pratinjau jatah harian.
 - Beranda dengan Hero card 6 status (`normal`, `fresh`, `tanggal-tua`, `over`, `broke`, `payday-needed`), baris "Sisa uang" total saldo, progress bar, dan maskot koin Receh.
-- Catat cepat satu baris dengan parser bahasa Indonesia (prioritas 5 tingkat untuk pengeluaran dan pemasukan, dukungan `rb`/`k`/`jt`, dan kata `kemarin`) plus tombol `Batalkan` 5 detik.
+- Catat cepat satu baris dengan parser bahasa Indonesia (prioritas 5 tingkat untuk pengeluaran dan pemasukan, dukungan `rb`/`k`/`jt`, dan kata `kemarin`) plus tombol `Batalkan` 3 detik.
 - Chip template catat cepat (top 3 berdasarkan pemakaian) dan manajemen template di Pengaturan.
 - Form transaksi bottom sheet untuk tambah, ubah, dan hapus pengeluaran/pemasukan.
 - Riwayat transaksi dikelompokkan per hari dengan filter `Semua | Keluar | Masuk`, total keluar harian, dan hapus dengan `Batalkan`.

@@ -20,7 +20,9 @@ void showUndoSnackBar({
   messenger.showSnackBar(
     SnackBar(
       content: Text(message),
-      duration: const Duration(seconds: 5),
+      duration: const Duration(seconds: 3),
+      // material_ui defaults persist to true when action != null, blocking auto-dismiss.
+      persist: false,
       action: SnackBarAction(
         label: UiStrings.undoButton,
         onPressed: onUndo,
