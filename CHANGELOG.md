@@ -24,6 +24,9 @@ Optimasi performa (`0.1.1+2`) untuk memperkecil frame drop, mempercepat query sa
 - Unit test kesamaan nilai model domain (`test/domain/models_equality_test.dart`), widget test `HeroProgressBar` tanpa `ClipRRect` dan patuh `disableAnimations` (`test/widgets/progress_bar_test.dart`).
 - Unit test paritas query SQL vs fungsi `lib/domain` (`test/data/sql_domain_parity_test.dart`) dan test migrasi Drift `v1 -> v2` (`test/data/migration_test.dart`).
 
+### Fixed
+- Merapikan layout dialog `Impor cadangan` dengan tombol bertumpuk penuh berjarak tegas (`Gabungkan`, `Ganti semua`, `Batal`) dan menambahkan `actionsOverflowButtonSpacing` pada dialog lain agar tepi tombol tidak saling menempel di layar sempit.
+
 ## [0.1.0] - 2026-12-28
 
 Versi awal aplikasi Android (`0.1.0+1`) dengan cakupan MVP F1-F10.
