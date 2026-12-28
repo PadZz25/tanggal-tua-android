@@ -6,7 +6,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning (
 
 ## [0.1.1] - 2026-12-28
 
-Optimasi performa (`0.1.1+2`) untuk memperkecil frame drop, mempercepat query saat data membesar, dan memangkas ukuran APK `arm64`.
+Optimasi performa (`0.1.1+3`) untuk memperkecil frame drop, mempercepat query saat data membesar, dan memangkas ukuran APK `arm64`.
 
 ### Changed
 - Menambah `operator ==` dan `hashCode` pada model domain (`lib/domain/models.dart`) serta provider turunan (`categoryMapProvider`, `selectableCategoriesProvider`, `topTemplatesProvider`) agar `select` di Riverpod melewati rebuild yang tidak berubah.
