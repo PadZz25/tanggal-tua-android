@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/providers.dart';
 import '../../domain/copy.dart';
 import '../../domain/models.dart';
+import '../../domain/money.dart';
 import '../../domain/parser/parse_quick_add.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_toast.dart';
@@ -44,6 +45,7 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
     switch (result) {
       case ParseFailure(:final hint):
         setState(() => _hintMessage = hint);
+        _focusNode.requestFocus();
       case ParseSuccess():
         final toastNotifier = ref.read(toastProvider.notifier);
         final mascotReaction = ref.read(mascotReactionTickProvider.notifier);
@@ -60,6 +62,7 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
         mascotReaction.trigger();
         if (!mounted) return;
         _controller.clear();
+        _focusNode.unfocus();
         if (_hintMessage != null) setState(() => _hintMessage = null);
         toastNotifier.show(
           message: formatSavedToastMessage(created),
@@ -71,73 +74,180 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final openingDate = ref.watch(
+      settingsProvider.select((s) => s.value?.openingDate),
+    );
+    final categories = ref.watch(categoriesProvider).value ?? const [];
+    final catMap = ref.watch(categoryMapProvider);
+    final currentToday = ref.watch(todayProvider);
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(top: BorderSide(color: colors.border)),
-      ),
+      color: colors.bg,
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_hintMessage != null) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(
-                _hintMessage!,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: colors.warmInk,
-                ),
-              ),
-            ),
-          ],
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  label: UiStrings.quickInputLabel,
-                  child: TextField(
-                    controller: _controller,
-                    focusNode: _focusNode,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _submitQuickAdd(),
-                    onChanged: (_) {
-                      if (_hintMessage != null) {
-                        setState(() => _hintMessage = null);
-                      }
-                    },
-                    decoration: const InputDecoration(
-                      hintText: UiStrings.quickInputPlaceholder,
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _controller,
+            builder: (context, value, _) {
+              if (_hintMessage != null ||
+                  openingDate == null ||
+                  value.text.trim().isEmpty) {
+                return const SizedBox.shrink();
+              }
+              final parsed = parseQuickAdd(
+                value.text,
+                today: currentToday,
+                categories: categories,
+                openingDate: openingDate,
+              );
+              if (parsed is! ParseSuccess) {
+                return const SizedBox.shrink();
+              }
+              final catName = catMap[parsed.categoryId]?.name ?? 'Lainnya';
+              final amountText = parsed.type == TransactionType.income
+                  ? '+${formatHeroShort(parsed.amount)}'
+                  : formatHeroShort(parsed.amount);
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: Text.rich(
+                      TextSpan(
+                        style: TextStyle(
+                          fontFamily: 'PlusJakartaSans',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: colors.ink,
+                        ),
+                        children: [
+                          TextSpan(text: catName),
+                          const TextSpan(text: ' · '),
+                          TextSpan(
+                            text: amountText,
+                            style: TextStyle(
+                              color: colors.primary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(48, 48),
-                  ),
-                  onPressed: _submitQuickAdd,
-                  child: const Icon(
-                    Icons.arrow_upward_rounded,
-                    semanticLabel: 'Simpan transaksi cepat',
+              );
+            },
+          ),
+          ListenableBuilder(
+            listenable: _focusNode,
+            builder: (context, child) {
+              final focused = _focusNode.hasFocus;
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: focused ? colors.primary : colors.borderControl,
+                    width: focused ? 2 : 1,
                   ),
                 ),
+                child: child,
+              );
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        label: UiStrings.quickInputLabel,
+                        child: TextField(
+                          controller: _controller,
+                          focusNode: _focusNode,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _submitQuickAdd(),
+                          onChanged: (_) {
+                            if (_hintMessage != null) {
+                              setState(() => _hintMessage = null);
+                            }
+                          },
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: colors.ink,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: UiStrings.quickInputPlaceholder,
+                            hintStyle: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: colors.muted,
+                            ),
+                            isDense: true,
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: IconButton.filled(
+                        style: IconButton.styleFrom(
+                          backgroundColor: colors.primary,
+                          foregroundColor: colors.onPrimary,
+                          shape: const CircleBorder(),
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(44, 44),
+                        ),
+                        tooltip: 'Simpan catatan cepat',
+                        onPressed: _submitQuickAdd,
+                        icon: const Icon(
+                          Icons.arrow_upward_rounded,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
+          if (_hintMessage != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+              child: Text(
+                _hintMessage!,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: colors.warmInk,
+                ),
+              ),
+            ),
         ],
       ),
     );

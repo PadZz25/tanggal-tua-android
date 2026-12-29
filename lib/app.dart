@@ -163,7 +163,6 @@ class _AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.appColors;
     final activeTab = ref.watch(activeTabProvider);
     final body = switch (activeTab) {
       0 => const HomeScreen(),
@@ -179,32 +178,54 @@ class _AppShell extends ConsumerWidget {
           AppToastOverlay(bottomOffset: activeTab == 0 ? 84 : 14),
         ],
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: colors.border)),
-        ),
-        child: NavigationBar(
-          selectedIndex: activeTab,
-          onDestinationSelected: (idx) =>
-              ref.read(activeTabProvider.notifier).setTab(idx),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
-              label: 'Beranda',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.schedule_outlined),
-              selectedIcon: Icon(Icons.schedule_rounded),
-              label: 'Riwayat',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.settings_outlined),
-              selectedIcon: Icon(Icons.settings_rounded),
-              label: 'Pengaturan',
-            ),
-          ],
-        ),
+      bottomNavigationBar: _KeyboardAwareNavBar(
+        selectedIndex: activeTab,
+        onDestinationSelected: (idx) =>
+            ref.read(activeTabProvider.notifier).setTab(idx),
+      ),
+    );
+  }
+}
+
+class _KeyboardAwareNavBar extends StatelessWidget {
+  const _KeyboardAwareNavBar({
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) {
+      return const SizedBox.shrink();
+    }
+    final colors = context.appColors;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.border)),
+      ),
+      child: NavigationBar(
+        selectedIndex: selectedIndex,
+        onDestinationSelected: onDestinationSelected,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Beranda',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.schedule_outlined),
+            selectedIcon: Icon(Icons.schedule_rounded),
+            label: 'Riwayat',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings_rounded),
+            label: 'Pengaturan',
+          ),
+        ],
       ),
     );
   }
