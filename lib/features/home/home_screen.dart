@@ -7,7 +7,6 @@ import '../../domain/copy.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/app_toast.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
 import '../transactions/transaction_sheet.dart';
@@ -136,20 +135,19 @@ class _QuickChipsSection extends ConsumerWidget {
     final toastNotifier = ref.read(toastProvider.notifier);
     final mascotReaction = ref.read(mascotReactionTickProvider.notifier);
     final repo = ref.read(repositoryProvider);
-    final created = await repo.addTransaction(
-      type: TransactionType.expense,
-      amount: tpl.amount,
-      categoryId: tpl.categoryId,
-      note: tpl.label,
+    final result = await repo.applyTemplateQuickTap(
+      templateId: tpl.id,
       date: currentToday,
-      source: TransactionSource.template,
     );
-    await repo.incrementTemplateUsage(tpl.id);
     HapticFeedback.lightImpact();
     mascotReaction.trigger();
     toastNotifier.show(
-      message: formatSavedToastMessage(created),
-      onUndo: () => repo.deleteTransaction(created.id),
+      message: 'Tersimpan · ${tpl.label} ${formatShort(-tpl.amount)}',
+      onUndo: () => repo.revertTemplateQuickTap(
+        templateId: tpl.id,
+        transactionId: result.transaction.id,
+        previousUsageCount: result.previousUsageCount,
+      ),
     );
   }
 

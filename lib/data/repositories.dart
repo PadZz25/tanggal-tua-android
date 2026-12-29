@@ -419,6 +419,51 @@ class TanggalTuaRepository {
     );
   }
 
+  Future<({TransactionRecord transaction, int previousUsageCount})>
+  applyTemplateQuickTap({
+    required String templateId,
+    required String date,
+  }) {
+    return db.transaction(() async {
+      final row = await (db.select(
+        db.templates,
+      )..where((t) => t.id.equals(templateId))).getSingle();
+      final previousUsageCount = row.usageCount;
+      final nowIso = DateTime.now().toIso8601String();
+      final trimmed = row.label.trim();
+      final tx = TransactionRecord(
+        id: generateId(),
+        type: TransactionType.expense,
+        amount: row.amount,
+        categoryId: row.categoryId,
+        note: trimmed.length > 80 ? trimmed.substring(0, 80) : trimmed,
+        date: date,
+        occurredAt: nowIso,
+        source: TransactionSource.template,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      );
+      await db.into(db.transactions).insert(transactionToCompanion(tx));
+      await (db.update(db.templates)..where((t) => t.id.equals(templateId)))
+          .write(TemplatesCompanion(usageCount: Value(previousUsageCount + 1)));
+      return (transaction: tx, previousUsageCount: previousUsageCount);
+    });
+  }
+
+  Future<void> revertTemplateQuickTap({
+    required String templateId,
+    required String transactionId,
+    required int previousUsageCount,
+  }) {
+    return db.transaction(() async {
+      await (db.delete(
+        db.transactions,
+      )..where((t) => t.id.equals(transactionId))).go();
+      await (db.update(db.templates)..where((t) => t.id.equals(templateId)))
+          .write(TemplatesCompanion(usageCount: Value(previousUsageCount)));
+    });
+  }
+
   Future<void> reorderTemplates(List<TemplateRecord> ordered) async {
     await db.transaction(() async {
       for (var i = 0; i < ordered.length; i++) {
