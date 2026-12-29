@@ -226,7 +226,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.textContaining('Kiriman '), findsNothing);
+    expect(find.textContaining('hari lagi'), findsNothing);
 
     final paydayRect = tester.getRect(find.text('Atur kiriman berikutnya'));
     final incomeRect = tester.getRect(find.text('Catat pemasukan'));
