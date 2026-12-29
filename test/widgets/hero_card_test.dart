@@ -1,0 +1,350 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tanggaltua/domain/allowance.dart';
+import 'package:tanggaltua/domain/models.dart';
+import 'package:tanggaltua/features/home/hero_card.dart';
+import 'package:tanggaltua/theme/app_theme.dart';
+import 'package:tanggaltua/widgets/mascot.dart';
+
+Widget _wrap(
+  Widget child, {
+  bool disableAnimations = false,
+  Brightness brightness = Brightness.light,
+}) {
+  return ProviderScope(
+    child: MaterialApp(
+      theme: brightness == Brightness.dark ? appDarkTheme : appLightTheme,
+      home: MediaQuery(
+        data: MediaQueryData(
+          size: const Size(390, 844),
+          disableAnimations: disableAnimations,
+        ),
+        child: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: child,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  const today = '2026-11-22';
+  const nextPayday = '2026-12-01';
+
+  testWidgets('normal state renders allowance, chip, balance, and bubble', (
+    tester,
+  ) async {
+    final state = getHomeState(
+      today: today,
+      nextPayday: nextPayday,
+      currentBalance: 764000,
+      spentToday: 35000,
+      tanggalTuaThreshold: 30000,
+    );
+    expect(state.state, HomeStateKind.normal);
+
+    await tester.pumpWidget(
+      _wrap(
+        HeroCard(
+          state: state,
+          nextPayday: nextPayday,
+          today: today,
+          onRecordIncome: () {},
+          onEditPayday: () {},
+        ),
+      ),
+    );
+
+    expect(find.text('Jatah hari ini'), findsOneWidget);
+    expect(find.text('Kiriman 1 Des · 9 hari lagi'), findsOneWidget);
+    expect(find.text('Rp 53,8rb'), findsOneWidget);
+    expect(find.text('dari jatah Rp 88,8rb · terpakai Rp 35rb'), findsOneWidget);
+    expect(find.text('Sisa uang'), findsOneWidget);
+    expect(find.text('Rp 764.000'), findsOneWidget);
+    expect(find.byType(RecehMascot), findsOneWidget);
+  });
+
+  testWidgets('fresh state shows full daily allowance and zero spent', (
+    tester,
+  ) async {
+    final state = getHomeState(
+      today: today,
+      nextPayday: nextPayday,
+      currentBalance: 799000,
+      spentToday: 0,
+      tanggalTuaThreshold: 30000,
+    );
+    expect(state.state, HomeStateKind.fresh);
+
+    await tester.pumpWidget(
+      _wrap(
+        HeroCard(
+          state: state,
+          nextPayday: nextPayday,
+          today: today,
+          onRecordIncome: () {},
+          onEditPayday: () {},
+        ),
+      ),
+    );
+
+    expect(find.text('Jatah hari ini'), findsOneWidget);
+    expect(find.text('Rp 88,8rb'), findsOneWidget);
+    expect(find.text('dari jatah Rp 88,8rb · terpakai Rp 0'), findsOneWidget);
+    expect(find.text('Hari baru, jatah penuh. Yuk jajan seperlunya.'), findsOneWidget);
+  });
+
+  testWidgets('tanggalTua replaces left label with yellow pill and short chip', (
+    tester,
+  ) async {
+    final state = getHomeState(
+      today: today,
+      nextPayday: nextPayday,
+      currentBalance: 349000,
+      spentToday: 35000,
+      tanggalTuaThreshold: 50000,
+    );
+    expect(state.state, HomeStateKind.tanggalTua);
+
+    await tester.pumpWidget(
+      _wrap(
+        HeroCard(
+          state: state,
+          nextPayday: nextPayday,
+          today: today,
+          onRecordIncome: () {},
+          onEditPayday: () {},
+        ),
+      ),
+    );
+
+    expect(find.text('Mode Tanggal Tua'), findsOneWidget);
+    expect(find.text('Jatah hari ini'), findsNothing);
+    expect(find.text('1 Des · 9 hari lagi'), findsOneWidget);
+    expect(find.textContaining('Kiriman 1 Des'), findsNothing);
+  });
+
+  testWidgets('over state keeps Jatah hari ini label and negative amount', (
+    tester,
+  ) async {
+    final state = getHomeState(
+      today: today,
+      nextPayday: nextPayday,
+      currentBalance: 100000,
+      spentToday: 50000,
+      tanggalTuaThreshold: 30000,
+    );
+    expect(state.state, HomeStateKind.over);
+
+    await tester.pumpWidget(
+      _wrap(
+        HeroCard(
+          state: state,
+          nextPayday: nextPayday,
+          today: today,
+          onRecordIncome: () {},
+          onEditPayday: () {},
+        ),
+      ),
+    );
+
+    expect(find.text('Jatah hari ini'), findsOneWidget);
+    expect(find.text('Lewat jatah hari ini'), findsNothing);
+    expect(find.text('−Rp 33,3rb'), findsOneWidget);
+  });
+
+  testWidgets('broke state shows Rp 0, no dari jatah line, and income CTA', (
+    tester,
+  ) async {
+    var tappedIncome = 0;
+    final state = getHomeState(
+      today: today,
+      nextPayday: nextPayday,
+      currentBalance: -286000,
+      spentToday: 35000,
+      tanggalTuaThreshold: 30000,
+    );
+    expect(state.state, HomeStateKind.broke);
+
+    await tester.pumpWidget(
+      _wrap(
+        HeroCard(
+          state: state,
+          nextPayday: nextPayday,
+          today: today,
+          onRecordIncome: () => tappedIncome++,
+          onEditPayday: () {},
+        ),
+      ),
+    );
+
+    expect(find.text('Jatah hari ini'), findsOneWidget);
+    expect(find.text('Rp 0'), findsOneWidget);
+    expect(find.text('−Rp 286.000'), findsOneWidget);
+    expect(find.textContaining('dari jatah'), findsNothing);
+    expect(find.text('Catat pemasukan'), findsOneWidget);
+
+    await tester.tap(find.text('Catat pemasukan'));
+    expect(tappedIncome, 1);
+  });
+
+  testWidgets('paydayNeeded orders primary payday CTA first and bubble last', (
+    tester,
+  ) async {
+    var tappedPayday = 0;
+    var tappedIncome = 0;
+    final state = getHomeState(
+      today: today,
+      nextPayday: today,
+      currentBalance: 764000,
+      spentToday: 0,
+      tanggalTuaThreshold: 30000,
+    );
+    expect(state.state, HomeStateKind.paydayNeeded);
+
+    await tester.pumpWidget(
+      _wrap(
+        HeroCard(
+          state: state,
+          nextPayday: today,
+          today: today,
+          onRecordIncome: () => tappedIncome++,
+          onEditPayday: () => tappedPayday++,
+        ),
+      ),
+    );
+
+    expect(find.text('Sisa uang'), findsOneWidget);
+    expect(find.text('Rp 764.000'), findsOneWidget);
+    expect(
+      find.text(
+        'Tanggal kiriman sudah tiba atau lewat. Atur tanggal berikutnya agar jatah harianmu terhitung lagi.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Kiriman '), findsNothing);
+
+    final paydayRect = tester.getRect(find.text('Atur kiriman berikutnya'));
+    final incomeRect = tester.getRect(find.text('Catat pemasukan'));
+    final mascotRect = tester.getRect(find.byType(RecehMascot));
+    expect(paydayRect.top, lessThanOrEqualTo(incomeRect.top));
+    expect(mascotRect.top, greaterThan(paydayRect.bottom));
+
+    await tester.tap(find.text('Atur kiriman berikutnya'));
+    await tester.tap(find.text('Catat pemasukan'));
+    expect(tappedPayday, 1);
+    expect(tappedIncome, 1);
+  });
+
+  testWidgets('payday banner sits inside HeroCard and triggers callbacks', (
+    tester,
+  ) async {
+    var dismissed = 0;
+    var recorded = 0;
+    final state = getHomeState(
+      today: today,
+      nextPayday: nextPayday,
+      currentBalance: 764000,
+      spentToday: 35000,
+      tanggalTuaThreshold: 30000,
+    );
+
+    await tester.pumpWidget(
+      _wrap(
+        HeroCard(
+          state: state,
+          nextPayday: nextPayday,
+          today: today,
+          showPaydayBanner: true,
+          onDismissPaydayBanner: () => dismissed++,
+          onRecordIncome: () => recorded++,
+          onEditPayday: () {},
+        ),
+      ),
+    );
+
+    expect(find.text('Kiriman sudah masuk? Catat'), findsOneWidget);
+    await tester.tap(find.text('Catat'));
+    expect(dismissed, 1);
+    expect(recorded, 1);
+
+    await tester.tap(find.text('Nanti'));
+    expect(dismissed, 2);
+  });
+
+  testWidgets(
+    'count-up animation always lands on exact final value across rapid updates',
+    (tester) async {
+      HomeStateResult makeState(int remaining) => HomeStateResult(
+        state: HomeStateKind.normal,
+        mood: MascotMood.smile,
+        daysLeft: 9,
+        currentBalance: 700000,
+        spentToday: 100000 - remaining,
+        dailyAllowance: 100000,
+        remainingToday: remaining,
+        usedRatio: (100000 - remaining) / 100000,
+      );
+
+      Widget buildCard(int remaining) => _wrap(
+        HeroCard(
+          state: makeState(remaining),
+          nextPayday: nextPayday,
+          today: today,
+          onRecordIncome: () {},
+          onEditPayday: () {},
+        ),
+      );
+
+      await tester.pumpWidget(buildCard(100000));
+      expect(find.text('Rp 100rb'), findsOneWidget);
+
+      await tester.pumpWidget(buildCard(80000));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.pumpWidget(buildCard(65000));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.pumpWidget(buildCard(42300));
+      await tester.pump(const Duration(milliseconds: 420));
+
+      expect(find.text('Rp 42,3rb'), findsOneWidget);
+    },
+  );
+
+  testWidgets('count-up snaps instantly when disableAnimations is true', (
+    tester,
+  ) async {
+    HomeStateResult makeState(int remaining) => HomeStateResult(
+      state: HomeStateKind.normal,
+      mood: MascotMood.smile,
+      daysLeft: 9,
+      currentBalance: 700000,
+      spentToday: 100000 - remaining,
+      dailyAllowance: 100000,
+      remainingToday: remaining,
+      usedRatio: (100000 - remaining) / 100000,
+    );
+
+    Widget buildCard(int remaining) => _wrap(
+      HeroCard(
+        state: makeState(remaining),
+        nextPayday: nextPayday,
+        today: today,
+        onRecordIncome: () {},
+        onEditPayday: () {},
+      ),
+      disableAnimations: true,
+    );
+
+    await tester.pumpWidget(buildCard(100000));
+    await tester.pumpWidget(buildCard(42300));
+    await tester.pump();
+
+    expect(find.text('Rp 42,3rb'), findsOneWidget);
+  });
+}

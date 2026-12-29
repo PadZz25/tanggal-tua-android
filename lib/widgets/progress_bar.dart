@@ -6,7 +6,7 @@ class HeroProgressBar extends StatelessWidget {
     required this.ratio,
     required this.trackColor,
     required this.fillColor,
-    this.height = 8,
+    this.height = 10,
     this.semanticLabel,
   });
 
@@ -35,7 +35,7 @@ class HeroProgressBar extends StatelessWidget {
                   child: AnimatedFractionallySizedBox(
                     duration: disableAnimations
                         ? Duration.zero
-                        : const Duration(milliseconds: 220),
+                        : const Duration(milliseconds: 300),
                     curve: Curves.easeOutCubic,
                     widthFactor: clamped,
                     heightFactor: 1.0,
@@ -54,7 +54,7 @@ class HeroProgressBar extends StatelessWidget {
     return Semantics(
       label:
           semanticLabel ??
-          'Pemakaian jatah hari ini ${(clamped * 100).round()} persen',
+          'Terpakai ${(clamped * 100).round()} persen dari jatah harian',
       child: bar,
     );
   }

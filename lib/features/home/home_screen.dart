@@ -35,15 +35,14 @@ class HomeScreen extends ConsumerWidget {
             bottom: false,
             child: ListView(
               key: const PageStorageKey<String>('home_list'),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               children: const [
                 _HomeHeader(),
-                SizedBox(height: 12),
-                _PaydayBannerSection(),
+                SizedBox(height: 8),
                 _HeroSection(),
-                SizedBox(height: 16),
+                SizedBox(height: 12),
                 _QuickChipsSection(),
-                SizedBox(height: 16),
+                SizedBox(height: 12),
                 _TodayTransactionsSection(),
               ],
             ),
@@ -55,96 +54,43 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-class _HomeHeader extends StatelessWidget {
+class _HomeHeader extends ConsumerWidget {
   const _HomeHeader();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
+    final mood =
+        ref.watch(homeStateProvider.select((h) => h?.mood)) ?? MascotMood.smile;
     return Row(
       children: [
-        const RecehMascot(size: 32),
+        RecehMascot(mood: mood, size: 32, reactToSaves: true),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             UiStrings.appName,
             style: TextStyle(
-              fontSize: 20,
+              fontSize: 18,
               fontWeight: FontWeight.w800,
               color: colors.ink,
             ),
           ),
         ),
         SizedBox(
-          width: 48,
-          height: 48,
+          width: 44,
+          height: 44,
           child: IconButton.outlined(
             onPressed: () => showTransactionSheet(context),
-            tooltip: 'Tambah transaksi',
+            tooltip: 'Tambah transaksi lengkap',
             style: IconButton.styleFrom(
-              side: BorderSide(color: colors.border),
+              side: BorderSide(color: colors.borderControl),
               backgroundColor: colors.surface,
+              padding: EdgeInsets.zero,
             ),
-            icon: Icon(Icons.add_rounded, color: colors.ink),
+            icon: Icon(Icons.add_rounded, size: 20, color: colors.ink),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _PaydayBannerSection extends ConsumerWidget {
-  const _PaydayBannerSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final showBanner = ref.watch(paydayRolledBannerProvider);
-    if (!showBanner) return const SizedBox.shrink();
-    final colors = context.appColors;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            children: [
-              Icon(
-                Icons.account_balance_wallet_rounded,
-                size: 20,
-                color: colors.primary,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  UiStrings.paydayPrompt,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: colors.ink,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  ref.read(paydayRolledBannerProvider.notifier).dismiss();
-                  showTransactionSheet(
-                    context,
-                    initialType: TransactionType.income,
-                  );
-                },
-                child: const Text('Catat'),
-              ),
-              IconButton(
-                onPressed: () =>
-                    ref.read(paydayRolledBannerProvider.notifier).dismiss(),
-                tooltip: 'Tutup',
-                icon: const Icon(Icons.close_rounded, size: 18),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -158,6 +104,7 @@ class _HeroSection extends ConsumerWidget {
     final nextPayday = ref.watch(
       settingsProvider.select((s) => s.value?.nextPayday),
     );
+    final showPaydayBanner = ref.watch(paydayRolledBannerProvider);
     final currentToday = ref.watch(todayProvider);
     if (homeState == null || nextPayday == null) return const SizedBox.shrink();
 
@@ -165,6 +112,9 @@ class _HeroSection extends ConsumerWidget {
       state: homeState,
       nextPayday: nextPayday,
       today: currentToday,
+      showPaydayBanner: showPaydayBanner,
+      onDismissPaydayBanner: () =>
+          ref.read(paydayRolledBannerProvider.notifier).dismiss(),
       onRecordIncome: () => showTransactionSheet(
         context,
         initialType: TransactionType.income,

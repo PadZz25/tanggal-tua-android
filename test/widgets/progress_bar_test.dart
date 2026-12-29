@@ -38,7 +38,7 @@ void main() {
     final enabledAnim = tester.widget<AnimatedFractionallySizedBox>(
       find.byType(AnimatedFractionallySizedBox),
     );
-    expect(enabledAnim.duration, const Duration(milliseconds: 220));
+    expect(enabledAnim.duration, const Duration(milliseconds: 300));
     expect(enabledAnim.widthFactor, 0.8);
   });
 }
