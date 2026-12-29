@@ -283,113 +283,215 @@ class _QuickChipsSection extends ConsumerWidget {
 class _TodayTransactionsSection extends ConsumerWidget {
   const _TodayTransactionsSection();
 
+  String _formatTimeHHMM(String isoString) {
+    final dt = DateTime.tryParse(isoString)?.toLocal();
+    if (dt == null) return '';
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$hh.$mm';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
     final todayTxs = ref.watch(todayTopTransactionsProvider).value ?? const [];
     final catMap = ref.watch(categoryMapProvider);
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    UiStrings.todaySectionTitle,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: colors.ink,
-                    ),
-                  ),
+            Expanded(
+              child: Text(
+                UiStrings.todaySectionTitle,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: colors.ink,
                 ),
-                TextButton(
-                  onPressed: () =>
-                      ref.read(activeTabProvider.notifier).setTab(1),
-                  child: const Text(UiStrings.seeAllLink),
-                ),
-              ],
+              ),
             ),
-            if (todayTxs.isEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(0, 6, 4, 8),
-                child: Text(
-                  UiStrings.emptyToday,
-                  style: TextStyle(fontSize: 14, color: colors.muted),
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                foregroundColor: colors.primary,
+                textStyle: const TextStyle(
+                  fontFamily: 'PlusJakartaSans',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
                 ),
-              )
-            else
-              ...todayTxs.map((tx) {
-                final cat = tx.categoryId != null
-                    ? catMap[tx.categoryId]
-                    : null;
-                final isIncome = tx.type == TransactionType.income;
-                final isAdj = tx.type == TransactionType.adjustment;
-                final amountLabel = isAdj
-                    ? formatFull(tx.amount)
-                    : (isIncome
-                          ? '+${formatFull(tx.amount)}'
-                          : '$minusSign${formatFull(tx.amount)}');
-                return InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: isAdj
-                      ? null
-                      : () => showTransactionSheet(context, existing: tx),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 2,
+              ),
+              onPressed: () => ref.read(activeTabProvider.notifier).setTab(1),
+              child: const Text(UiStrings.seeAllLink),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Container(
+          padding: todayTxs.isEmpty
+              ? const EdgeInsets.symmetric(horizontal: 20, vertical: 20)
+              : const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colors.border),
+          ),
+          child: todayTxs.isEmpty
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const RecehMascot(mood: MascotMood.smile, size: 40),
+                    const SizedBox(height: 8),
+                    Text(
+                      UiStrings.emptyToday,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: colors.muted,
+                        height: 1.35,
+                      ),
                     ),
-                    child: Row(
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < todayTxs.length; i++) ...[
+                      if (i > 0)
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: colors.borderSoft,
+                        ),
+                      _TodayTransactionRow(
+                        tx: todayTxs[i],
+                        category: todayTxs[i].categoryId != null
+                            ? catMap[todayTxs[i].categoryId]
+                            : null,
+                        timeLabel: _formatTimeHHMM(todayTxs[i].occurredAt),
+                      ),
+                    ],
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TodayTransactionRow extends ConsumerWidget {
+  const _TodayTransactionRow({
+    required this.tx,
+    required this.category,
+    required this.timeLabel,
+  });
+
+  final TransactionRecord tx;
+  final CategoryRecord? category;
+  final String timeLabel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final isAdj = tx.type == TransactionType.adjustment;
+    final isPositive =
+        tx.type == TransactionType.income || (isAdj && tx.amount > 0);
+    final absAmount = tx.amount.abs();
+    final amountLabel = isPositive
+        ? '+${formatShort(absAmount)}'
+        : formatShort(-absAmount);
+    final categoryLabel = isAdj ? 'Koreksi saldo' : (category?.name ?? 'Lainnya');
+    final subtitle = timeLabel.isNotEmpty
+        ? '$categoryLabel · $timeLabel'
+        : categoryLabel;
+    final isGoalLinked = tx.goalId != null;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: isGoalLinked
+          ? () => ref
+                .read(toastProvider.notifier)
+                .show(message: UiStrings.savingsLockedMessage)
+          : (isAdj ? null : () => showTransactionSheet(context, existing: tx)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 60),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          child: Row(
+            children: [
+              CategoryIconBadge(category: category, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
                       children: [
-                        CategoryIconBadge(category: cat, size: 38),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                tx.note,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.ink,
-                                ),
-                              ),
-                              Text(
-                                isAdj
-                                    ? 'Koreksi saldo'
-                                    : (cat?.name ?? 'Lainnya'),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colors.muted,
-                                ),
-                              ),
-                            ],
+                        Flexible(
+                          child: Text(
+                            tx.note,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: colors.ink,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          amountLabel,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: isIncome ? colors.primary : colors.ink,
+                        if (isGoalLinked) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.primaryTint,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              'Tabungan',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: colors.primary,
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
-                  ),
-                );
-              }),
-          ],
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: colors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                amountLabel,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: isPositive ? colors.primary : colors.ink,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
