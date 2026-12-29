@@ -123,7 +123,7 @@ void main() {
               id: 't2',
               type: 'income',
               amount: 500000,
-              categoryId: const Value('cat-freelance'),
+              categoryId: const Value('cat-gaji-freelance'),
               note: 'Project kilat',
               date: '2026-11-22',
               occurredAt: local2,
