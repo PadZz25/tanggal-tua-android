@@ -4,6 +4,27 @@ All notable changes to Tanggal Tua Android are documented in this file.
 
 The format follows Keep a Changelog, and this project uses Semantic Versioning (`versionName+versionCode`).
 
+## [0.2.0] - 2026-12-29
+
+Penyelarasan tampilan dan interaksi Beranda, input cepat, toast, serta gaya bar navigasi bawah agar setara dengan versi web `1.1.0` sambil menjaga optimasi performa `0.1.1`.
+
+### Changed
+- Gaya bar navigasi bawah: tinggi `64`, border atas `1 px`, indikator stadium, ikon `Riwayat` memakai jam (`schedule`), dan label `11 px` (`w800` aktif / `w700` nonaktif). Tab ke-4 `Ringkasan` menyusul di `0.4.0`.
+- `QuickAddBar` diubah menjadi kapsul mengambang (`56 px`, radius `28`, tombol kirim bulat `44x44`), hint error dipindah ke bawah kapsul, fokus dilepas setelah kirim, dan bar navigasi bawah disembunyikan saat keyboard terbuka.
+- `Toast` global melayang `5` detik di atas `QuickAddBar` (tidak menutupi input cepat) dengan format `"Tersimpan · ..."`, `"Diperbarui · ..."`, dan `"Dihapus · ..."`.
+- `HeroCard` diselaraskan untuk seluruh 6 state (`normal`, `fresh`, `tanggal-tua`, `over`, `broke`, `payday-needed`): banner kiriman kuning dipindah ke dalam Hero, pil kuning `"Mode Tanggal Tua"` + chip singkat, state `broke` menampilkan `"Rp 0"` dan tombol `"Catat pemasukan"`, state `payday-needed` mengurutkan `"Atur kiriman berikutnya"` di atas, kerning koma dipersempit, `HeroProgressBar` tinggi `10` (`300 ms`), dan mood maskot header dinamis.
+- `QuickChips` memakai `Wrap` agar tidak terpotong di layar `390 px`, format `"Kopi 12rb"` tanpa `Rp`/`·`, dan tombol tambah bulat garis putus-putus ikon `+`.
+- `TodayList` memindahkan judul `"Hari ini"` + `"Lihat semua"` ke luar kartu, menampilkan maskot kosong di tengah, jam `HH.mm`, divider antar baris, badge `"Tabungan"`, dan nominal `formatShort`.
+
+### Added
+- Pil pratinjau langsung (`livePreview`) di atas `QuickAddBar` yang menampilkan kategori serta tanda `+` untuk pemasukan dan nominal tanpa `+` untuk pengeluaran (terisolasi lewat `ValueListenableBuilder`).
+- Animasi count-up ringan `380 ms` (`Curves.easeOutCubic`) pada angka `HeroCard` di dalam `RepaintBoundary` yang selalu berakhir tepat di nilai akhir saat ada transaksi cepat berurutan dan mati saat `disableAnimations` aktif.
+- Reaksi scale one-shot `1.0 -> 1.1 -> 1.0` (`320 ms`) pada maskot Receh saat transaksi disimpan (mati saat `disableAnimations` aktif).
+- Widget test baru: `navigation_bar_test.dart`, `toast_and_mascot_test.dart`, `hero_card_test.dart`, `quick_chips_test.dart`, dan `quick_add_bar_test.dart`, serta `today_list_test.dart`.
+
+### Fixed
+- Undo chip `Catat cepat` kini dijalankan atomik (`applyTemplateQuickTap` / `revertTemplateQuickTap`) sehingga saldo dan `usageCount` template sama-sama kembali ke nilai semula.
+
 ## [0.1.1] - 2026-12-28
 
 Optimasi performa (`0.1.1+3`) untuk memperkecil frame drop, mempercepat query saat data membesar, dan memangkas ukuran APK `arm64`.
