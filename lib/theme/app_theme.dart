@@ -361,21 +361,22 @@ ThemeData buildAppTheme(Brightness brightness) {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.surface,
       indicatorColor: colors.primaryTint,
+      indicatorShape: const StadiumBorder(),
       surfaceTintColor: Colors.transparent,
-      height: 68,
+      height: 64,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
           fontFamily: 'PlusJakartaSans',
-          fontSize: 12,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+          fontSize: 11,
+          fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
           color: selected ? colors.primary : colors.muted,
         );
       }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return IconThemeData(
-          size: 22,
+          size: 19,
           color: selected ? colors.primary : colors.muted,
         );
       }),
