@@ -93,7 +93,7 @@ void main() {
     expect(find.text('Versi 0.1.1+3'), findsOneWidget);
   });
 
-  testWidgets('Batalkan SnackBar auto-dismisses after 3 seconds without swipe', (
+  testWidgets('Batalkan toast auto-dismisses after 5 seconds without swipe', (
     tester,
   ) async {
     final db = AppDatabase(
@@ -132,7 +132,10 @@ void main() {
 
     expect(find.text('Batalkan'), findsOneWidget);
 
-    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(milliseconds: 3100));
+    expect(find.text('Batalkan'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 1700));
     await tester.pumpAndSettle();
 
     expect(find.text('Batalkan'), findsNothing);

@@ -1,5 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/providers.dart';
 import '../domain/models.dart';
 import '../theme/app_theme.dart';
 
@@ -8,31 +10,93 @@ class RecehMascot extends StatelessWidget {
     super.key,
     this.mood = MascotMood.smile,
     this.size = 40,
+    this.reactToSaves = false,
   });
 
   final MascotMood mood;
   final double size;
+  final bool reactToSaves;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final art = RepaintBoundary(
+      child: CustomPaint(
+        painter: _RecehPainter(
+          mood: mood,
+          coinColor: colors.coin,
+          edgeColor: colors.coinEdge,
+          inkColor: colors.coinInk,
+        ),
+      ),
+    );
+
     return Semantics(
       excludeSemantics: true,
       child: SizedBox(
         width: size,
         height: size,
-        child: RepaintBoundary(
-          child: CustomPaint(
-            painter: _RecehPainter(
-              mood: mood,
-              coinColor: colors.coin,
-              edgeColor: colors.coinEdge,
-              inkColor: colors.coinInk,
-            ),
-          ),
-        ),
+        child: reactToSaves ? _ReactiveMascotScale(child: art) : art,
       ),
     );
+  }
+}
+
+class _ReactiveMascotScale extends ConsumerStatefulWidget {
+  const _ReactiveMascotScale({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_ReactiveMascotScale> createState() =>
+      _ReactiveMascotScaleState();
+}
+
+class _ReactiveMascotScaleState extends ConsumerState<_ReactiveMascotScale>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+    );
+    _scale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1.0, end: 1.1)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 50,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1.1, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 50,
+      ),
+    ]).animate(_controller);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<int>(mascotReactionTickProvider, (prev, next) {
+      if (prev == null || next == prev) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.stop();
+        _controller.value = 0;
+        return;
+      }
+      _controller.forward(from: 0);
+    });
+
+    return ScaleTransition(scale: _scale, child: widget.child);
   }
 }
 

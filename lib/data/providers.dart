@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/allowance.dart';
+import '../domain/copy.dart';
 import '../domain/dates.dart';
 import '../domain/models.dart';
 import '../domain/parser/keywords.dart';
@@ -55,6 +58,85 @@ class ActiveTabNotifier extends Notifier<int> {
   int build() => 0;
 
   void setTab(int index) => state = index;
+}
+
+class AppToastData {
+  const AppToastData({
+    required this.id,
+    required this.message,
+    this.undoLabel = UiStrings.undoButton,
+    this.onUndo,
+  });
+
+  final int id;
+  final String message;
+  final String undoLabel;
+  final FutureOr<void> Function()? onUndo;
+}
+
+final toastProvider = NotifierProvider<ToastNotifier, AppToastData?>(
+  ToastNotifier.new,
+);
+
+class ToastNotifier extends Notifier<AppToastData?> {
+  Timer? _timer;
+  int _nextId = 0;
+
+  @override
+  AppToastData? build() {
+    ref.onDispose(() {
+      _timer?.cancel();
+      _timer = null;
+    });
+    return null;
+  }
+
+  void show({
+    required String message,
+    String undoLabel = UiStrings.undoButton,
+    FutureOr<void> Function()? onUndo,
+  }) {
+    _timer?.cancel();
+    final id = ++_nextId;
+    state = AppToastData(
+      id: id,
+      message: message,
+      undoLabel: undoLabel,
+      onUndo: onUndo,
+    );
+    _timer = Timer(const Duration(seconds: 5), () {
+      if (state?.id == id) {
+        state = null;
+        _timer = null;
+      }
+    });
+  }
+
+  void dismiss() {
+    _timer?.cancel();
+    _timer = null;
+    state = null;
+  }
+
+  Future<void> triggerUndo() async {
+    _timer?.cancel();
+    _timer = null;
+    final current = state;
+    state = null;
+    if (current?.onUndo != null) {
+      await current!.onUndo!();
+    }
+  }
+}
+
+final mascotReactionTickProvider =
+    NotifierProvider<MascotReactionNotifier, int>(MascotReactionNotifier.new);
+
+class MascotReactionNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void trigger() => state++;
 }
 
 enum HistoryFilter { all, expense, income }

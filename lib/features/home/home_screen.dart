@@ -7,6 +7,7 @@ import '../../domain/copy.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_toast.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
 import '../transactions/transaction_sheet.dart';
@@ -182,7 +183,8 @@ class _QuickChipsSection extends ConsumerWidget {
     TemplateRecord tpl,
   ) async {
     final currentToday = ref.read(todayProvider);
-    final messenger = ScaffoldMessenger.of(context);
+    final toastNotifier = ref.read(toastProvider.notifier);
+    final mascotReaction = ref.read(mascotReactionTickProvider.notifier);
     final repo = ref.read(repositoryProvider);
     final created = await repo.addTransaction(
       type: TransactionType.expense,
@@ -194,9 +196,9 @@ class _QuickChipsSection extends ConsumerWidget {
     );
     await repo.incrementTemplateUsage(tpl.id);
     HapticFeedback.lightImpact();
-    showUndoSnackBar(
-      messenger: messenger,
-      message: 'Tercatat: ${created.note} ${formatHeroShort(created.amount)}',
+    mascotReaction.trigger();
+    toastNotifier.show(
+      message: formatSavedToastMessage(created),
       onUndo: () => repo.deleteTransaction(created.id),
     );
   }

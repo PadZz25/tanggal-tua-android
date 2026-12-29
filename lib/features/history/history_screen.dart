@@ -325,11 +325,10 @@ class _HistoryRow extends ConsumerWidget {
       ),
       onDismissed: (_) async {
         final repo = ref.read(repositoryProvider);
-        final messenger = ScaffoldMessenger.of(context);
+        final toastNotifier = ref.read(toastProvider.notifier);
         await repo.deleteTransaction(tx.id);
-        showUndoSnackBar(
-          messenger: messenger,
-          message: 'Transaksi dihapus',
+        toastNotifier.show(
+          message: 'Dihapus · ${tx.note}',
           onUndo: () => repo.restoreTransaction(tx),
         );
       },

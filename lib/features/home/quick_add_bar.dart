@@ -5,10 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/providers.dart';
 import '../../domain/copy.dart';
 import '../../domain/models.dart';
-import '../../domain/money.dart';
 import '../../domain/parser/parse_quick_add.dart';
 import '../../theme/app_theme.dart';
-import '../transactions/transaction_sheet.dart';
+import '../../widgets/app_toast.dart';
 
 class QuickAddBar extends ConsumerStatefulWidget {
   const QuickAddBar({super.key});
@@ -46,7 +45,8 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
       case ParseFailure(:final hint):
         setState(() => _hintMessage = hint);
       case ParseSuccess():
-        final messenger = ScaffoldMessenger.of(context);
+        final toastNotifier = ref.read(toastProvider.notifier);
+        final mascotReaction = ref.read(mascotReactionTickProvider.notifier);
         final repo = ref.read(repositoryProvider);
         final created = await repo.addTransaction(
           type: result.type,
@@ -57,12 +57,12 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
           source: TransactionSource.quick,
         );
         HapticFeedback.lightImpact();
+        mascotReaction.trigger();
         if (!mounted) return;
         _controller.clear();
         if (_hintMessage != null) setState(() => _hintMessage = null);
-        showUndoSnackBar(
-          messenger: messenger,
-          message: 'Tercatat: ${created.note} ${formatHeroShort(created.amount)}',
+        toastNotifier.show(
+          message: formatSavedToastMessage(created),
           onUndo: () => repo.deleteTransaction(created.id),
         );
     }

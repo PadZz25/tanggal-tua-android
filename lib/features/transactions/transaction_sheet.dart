@@ -8,28 +8,9 @@ import '../../domain/dates.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_toast.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/segmented_control.dart';
-
-void showUndoSnackBar({
-  required ScaffoldMessengerState messenger,
-  required String message,
-  required VoidCallback onUndo,
-}) {
-  messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(message),
-      duration: const Duration(seconds: 3),
-      // material_ui defaults persist to true when action != null, blocking auto-dismiss.
-      persist: false,
-      action: SnackBarAction(
-        label: UiStrings.undoButton,
-        onPressed: onUndo,
-      ),
-    ),
-  );
-}
 
 Future<void> showTransactionSheet(
   BuildContext context, {
@@ -145,7 +126,8 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
         ? rawNote
         : (_type == TransactionType.income ? 'Pemasukan' : 'Pengeluaran');
     final repo = ref.read(repositoryProvider);
-    final messenger = ScaffoldMessenger.of(context);
+    final toastNotifier = ref.read(toastProvider.notifier);
+    final mascotReaction = ref.read(mascotReactionTickProvider.notifier);
 
     try {
       final existing = widget.existing;
@@ -159,6 +141,12 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
             date: _selectedDate,
           ),
         );
+        HapticFeedback.lightImpact();
+        if (mounted) {
+          Navigator.of(context).pop();
+          toastNotifier.show(message: 'Diperbarui · $note');
+          return;
+        }
       } else {
         final created = await repo.addTransaction(
           type: _type,
@@ -169,11 +157,11 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
           source: TransactionSource.form,
         );
         HapticFeedback.lightImpact();
+        mascotReaction.trigger();
         if (mounted) {
           Navigator.of(context).pop();
-          showUndoSnackBar(
-            messenger: messenger,
-            message: 'Tercatat: ${created.note} ${formatHeroShort(created.amount)}',
+          toastNotifier.show(
+            message: formatSavedToastMessage(created),
             onUndo: () => repo.deleteTransaction(created.id),
           );
           return;
@@ -192,13 +180,12 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
 
   Future<void> _delete(TransactionRecord existing) async {
     final repo = ref.read(repositoryProvider);
-    final messenger = ScaffoldMessenger.of(context);
+    final toastNotifier = ref.read(toastProvider.notifier);
     await repo.deleteTransaction(existing.id);
     if (mounted) {
       Navigator.of(context).pop();
-      showUndoSnackBar(
-        messenger: messenger,
-        message: 'Transaksi dihapus',
+      toastNotifier.show(
+        message: 'Dihapus · ${existing.note}',
         onUndo: () => repo.restoreTransaction(existing),
       );
     }

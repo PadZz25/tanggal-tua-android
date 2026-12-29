@@ -9,6 +9,7 @@ import 'features/home/home_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'theme/app_theme.dart';
+import 'widgets/app_toast.dart';
 
 class TanggalTuaApp extends ConsumerStatefulWidget {
   const TanggalTuaApp({super.key});
@@ -172,7 +173,12 @@ class _AppShell extends ConsumerWidget {
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      body: RepaintBoundary(child: body),
+      body: Stack(
+        children: [
+          RepaintBoundary(child: body),
+          AppToastOverlay(bottomOffset: activeTab == 0 ? 84 : 14),
+        ],
+      ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           border: Border(top: BorderSide(color: colors.border)),
