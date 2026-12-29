@@ -27,6 +27,8 @@ class AppToastOverlay extends ConsumerWidget {
     if (toast == null) return const SizedBox.shrink();
 
     final colors = context.appColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final undoColor = isDark ? const Color(0xFF7A4300) : colors.coin;
     final hasUndo = toast.onUndo != null;
 
     return Positioned(
@@ -63,7 +65,7 @@ class AppToastOverlay extends ConsumerWidget {
                   style: TextButton.styleFrom(
                     minimumSize: const Size(44, 44),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    foregroundColor: colors.coin,
+                    foregroundColor: undoColor,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),

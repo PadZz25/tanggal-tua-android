@@ -153,4 +153,42 @@ void main() {
     );
     expect(scale.scale.value, closeTo(1.0, 0.001));
   });
+
+  testWidgets('dark toast Batalkan button uses high-contrast amber ink', (
+    tester,
+  ) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: appDarkTheme,
+          home: const Scaffold(
+            body: Stack(
+              children: [
+                SizedBox.expand(),
+                AppToastOverlay(bottomOffset: 84),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    container.read(toastProvider.notifier).show(
+      message: 'Tersimpan · Es teh −5rb',
+      onUndo: () {},
+    );
+    await tester.pump();
+
+    final button = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Batalkan'),
+    );
+    expect(
+      button.style?.foregroundColor?.resolve({}),
+      const Color(0xFF7A4300),
+    );
+  });
 }
