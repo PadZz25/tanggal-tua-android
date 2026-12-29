@@ -168,6 +168,8 @@ void main() {
       expect(find.text('Tabungan'), findsOneWidget);
       expect(find.byType(Divider), findsNWidgets(2));
 
+      await tester.ensureVisible(find.text('Dana darurat'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Dana darurat'));
       await tester.pump();
       expect(find.text(UiStrings.savingsLockedMessage), findsOneWidget);
