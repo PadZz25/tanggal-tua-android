@@ -161,25 +161,26 @@ class _CheckedSegmentButton extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (selected) ...[
                     Icon(
                       Icons.check_rounded,
-                      size: 15,
+                      size: 13,
                       color: colors.onPrimary,
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 3),
                   ],
                   Flexible(
                     child: Text(
                       label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12,
+                        height: 1.15,
                         fontWeight: FontWeight.w800,
                         color: selected ? colors.onPrimary : colors.ink,
                       ),
