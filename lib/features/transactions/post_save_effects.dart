@@ -99,7 +99,11 @@ Future<void> runNewTransactionEffects({
   }
 
   HapticFeedback.lightImpact();
-  mascotReaction.trigger();
+  if (milestoneReached != null) {
+    mascotReaction.triggerMilestone();
+  } else {
+    mascotReaction.trigger();
+  }
 
   toastNotifier.show(
     message: parts.join(' · '),
@@ -177,7 +181,11 @@ Future<void> markNoSpendTodayWithEffects({
   }
 
   HapticFeedback.lightImpact();
-  mascotReaction.trigger();
+  if (milestoneReached != null) {
+    mascotReaction.triggerMilestone();
+  } else {
+    mascotReaction.trigger();
+  }
 
   toastNotifier.show(
     message: parts.join(' · '),

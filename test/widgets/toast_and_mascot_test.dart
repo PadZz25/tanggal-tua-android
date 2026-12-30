@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,7 +81,7 @@ void main() {
     expect(find.text('Tersimpan · Es teh −5rb'), findsNothing);
   });
 
-  testWidgets('RecehMascot performs one-shot scale 1.0 -> 1.1 -> 1.0 reaction', (
+  testWidgets('RecehMascot runs one-shot saveNod, tapHop, and milestoneBurst', (
     tester,
   ) async {
     final container = ProviderContainer();
@@ -101,25 +101,108 @@ void main() {
       ),
     );
 
-    ScaleTransition scaleTransition() => tester.widget<ScaleTransition>(
+    CustomPaint mascotPaint() => tester.widget<CustomPaint>(
       find.descendant(
         of: find.byType(RecehMascot),
-        matching: find.byType(ScaleTransition),
+        matching: find.byType(CustomPaint),
       ),
     );
 
-    expect(scaleTransition().scale.value, closeTo(1.0, 0.001));
+    // Initially idle after settling initial frame
+    await tester.pump();
+    expect(mascotPaint().painter, isNotNull);
+    expect(tester.binding.hasScheduledFrame, isFalse);
 
+    // saveNod (380 ms)
     container.read(mascotReactionTickProvider.notifier).trigger();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 160));
-    expect(scaleTransition().scale.value, greaterThan(1.08));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.binding.hasScheduledFrame, isFalse);
 
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(scaleTransition().scale.value, closeTo(1.0, 0.001));
+    // milestoneBurst (650 ms)
+    container.read(mascotReactionTickProvider.notifier).triggerMilestone();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pump(const Duration(milliseconds: 520));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // tapHop (360 ms) via localReactionEvent
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: appLightTheme,
+          home: const Scaffold(
+            body: Center(
+              child: RecehMascot(
+                size: 40,
+                reactToSaves: true,
+                localReactionEvent: MascotReactionEvent(
+                  tick: 1,
+                  kind: MascotReactionKind.tapHop,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pump(const Duration(milliseconds: 280));
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  testWidgets('RecehMascot skips scale reaction when animations are disabled', (
+  testWidgets('RecehMascot idle alternates pose-swap blink and eased glance, pauses in background', (
+    tester,
+  ) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: appLightTheme,
+          home: const Scaffold(
+            body: Center(
+              child: RecehMascot(
+                size: 40,
+                enableIdleBehavior: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Step 0: blink fires after 5200 ms and ends cleanly after 150 ms
+    await tester.pump(const Duration(milliseconds: 5250));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // Step 1: glance fires after 6400 ms (120 ms forward -> 480 ms hold -> 120 ms reverse)
+    await tester.pump(const Duration(milliseconds: 6450));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // Background lifecycle cancels idle timer cleanly
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('RecehMascot skips reactions and idle timers when animations are disabled', (
     tester,
   ) async {
     final container = ProviderContainer();
@@ -134,7 +217,11 @@ void main() {
             data: MediaQueryData(disableAnimations: true),
             child: Scaffold(
               body: Center(
-                child: RecehMascot(size: 40, reactToSaves: true),
+                child: RecehMascot(
+                  size: 40,
+                  reactToSaves: true,
+                  enableIdleBehavior: true,
+                ),
               ),
             ),
           ),
@@ -144,15 +231,14 @@ void main() {
 
     container.read(mascotReactionTickProvider.notifier).trigger();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 160));
+    expect(tester.binding.hasScheduledFrame, isFalse);
 
-    final scale = tester.widget<ScaleTransition>(
-      find.descendant(
-        of: find.byType(RecehMascot),
-        matching: find.byType(ScaleTransition),
-      ),
-    );
-    expect(scale.scale.value, closeTo(1.0, 0.001));
+    container.read(mascotReactionTickProvider.notifier).triggerMilestone();
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('dark toast Batalkan button uses high-contrast amber ink', (

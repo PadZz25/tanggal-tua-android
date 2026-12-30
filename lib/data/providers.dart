@@ -135,14 +135,40 @@ class ToastNotifier extends Notifier<AppToastData?> {
   }
 }
 
-final mascotReactionTickProvider =
-    NotifierProvider<MascotReactionNotifier, int>(MascotReactionNotifier.new);
+enum MascotReactionKind { saveNod, tapHop, milestoneBurst }
 
-class MascotReactionNotifier extends Notifier<int> {
+class MascotReactionEvent {
+  const MascotReactionEvent({
+    this.tick = 0,
+    this.kind = MascotReactionKind.saveNod,
+  });
+
+  final int tick;
+  final MascotReactionKind kind;
+
   @override
-  int build() => 0;
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MascotReactionEvent && tick == other.tick && kind == other.kind;
 
-  void trigger() => state++;
+  @override
+  int get hashCode => Object.hash(tick, kind);
+}
+
+final mascotReactionTickProvider =
+    NotifierProvider<MascotReactionNotifier, MascotReactionEvent>(
+      MascotReactionNotifier.new,
+    );
+
+class MascotReactionNotifier extends Notifier<MascotReactionEvent> {
+  @override
+  MascotReactionEvent build() => const MascotReactionEvent();
+
+  void trigger([MascotReactionKind kind = MascotReactionKind.saveNod]) {
+    state = MascotReactionEvent(tick: state.tick + 1, kind: kind);
+  }
+
+  void triggerMilestone() => trigger(MascotReactionKind.milestoneBurst);
 }
 
 final mascotCelebrationProvider =
