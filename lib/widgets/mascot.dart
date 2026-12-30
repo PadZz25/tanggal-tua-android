@@ -8,7 +8,7 @@ import '../data/providers.dart';
 import '../domain/models.dart';
 import '../theme/app_theme.dart';
 
-const double _kCanvasMargin = 10.0;
+const double _kCanvasMargin = 14.0;
 const double _kCoinViewBox = 48.0;
 const double _kPaddedViewBox = _kCoinViewBox + _kCanvasMargin * 2;
 const List<Duration> _kSmileIdleIntervals = [
@@ -369,18 +369,18 @@ class _AnimatedRecehMascotState extends ConsumerState<_AnimatedRecehMascot>
         if (t < 0.36) {
           final u = Curves.easeOutCubic.transform(t / 0.36);
           return (
-            dy: -8.5 * s * u,
-            scaleX: 1.0 + 0.04 * u,
-            scaleY: 1.0 + 0.07 * u,
+            dy: -4.0 * s * u,
+            scaleX: 1.0 + 0.03 * u,
+            scaleY: 1.0 + 0.05 * u,
             rotation: 0,
           );
         }
         if (t < 0.72) {
           final u = Curves.easeInOutCubic.transform((t - 0.36) / 0.36);
           return (
-            dy: -8.5 * (1 - u) * s,
-            scaleX: 1.04 - 0.04 * u,
-            scaleY: 1.07 - 0.07 * u,
+            dy: -4.0 * (1 - u) * s,
+            scaleX: 1.03 - 0.03 * u,
+            scaleY: 1.05 - 0.05 * u,
             rotation: 0,
           );
         }
@@ -519,11 +519,11 @@ class RecehPainter extends CustomPainter {
   static const _sweatFill = Color(0xFF7FD4FF);
   static const _sweatStroke = Color(0xFF2B6EA6);
   static const _miniCoinTargets = <({double dx, double dy, double r})>[
-    (dx: -24, dy: -20, r: 3.6),
-    (dx: 24, dy: -21, r: 4.1),
-    (dx: -18, dy: -29, r: 3.0),
-    (dx: 18, dy: -29, r: 3.3),
-    (dx: 27, dy: 0, r: 3.1),
+    (dx: -29, dy: -16, r: 3.5),
+    (dx: 29, dy: -17, r: 3.8),
+    (dx: -16, dy: -34, r: 3.0),
+    (dx: 16, dy: -34, r: 3.2),
+    (dx: 31, dy: 2, r: 3.0),
   ];
 
   @override
@@ -891,10 +891,12 @@ class RecehPainter extends CustomPainter {
       ..strokeWidth = 1.25 * s;
 
     for (final c in _miniCoinTargets) {
-      final x = (24 + c.dx * eased) * s;
-      final y = (24 + c.dy * eased + 8.0 * t * t) * s;
+      // Launch from outside the coin rim so coins never cover the face mid-hop.
+      final progress = 0.72 + 0.28 * eased;
+      final x = (24 + c.dx * progress) * s;
+      final y = (24 + c.dy * progress + 4.0 * t * t) * s;
       final center = Offset(x, y);
-      final r = c.r * s * (0.65 + 0.35 * eased);
+      final r = c.r * s * (0.72 + 0.28 * eased);
       canvas.drawCircle(center, r, fill);
       canvas.drawCircle(center, r, stroke);
     }
