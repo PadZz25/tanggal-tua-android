@@ -4,6 +4,22 @@ All notable changes to Tanggal Tua Android are documented in this file.
 
 The format follows Keep a Changelog, and this project uses Semantic Versioning (`versionName+versionCode`).
 
+## [0.6.0] - 2026-12-30
+
+Penambahan fitur Anggaran per Kategori (`PA-07`): halaman `Anggaran`, sheet tambah/ubah/hapus ber-undo, kartu ringkas 3 teratas di `Ringkasan`, banner peringatan di `Beranda`, toast ambang `80%`/`100%` saat mencatat transaksi baru, serta tata letak toast adaptif untuk pesan kombinasi panjang di layar `390 px` skala teks `1.3x`. Tidak ada perubahan skema database (`schemaVersion: 2`), format cadangan JSON/CSV (`schemaVersion: 2`), maupun package eksternal.
+
+### Added
+- Logika domain murni `lib/domain/budgets.dart`: evaluasi periode berjalan `week` (Senin sampai Minggu) dan `month` (tanggal 1 sampai akhir bulan) dengan ambang integer tepat (`spent * 5 >= amount * 4` untuk `hampir`, `spent >= amount` untuk `habis`), estimasi `perHari` dibulatkan ke bawah kelipatan `Rp 1.000`, urutan evaluasi (`ratio desc`, `spent desc`, `categoryId asc`), `getBudgetWindowRange`, `detectCrossing` (termasuk loncat `< 80%` ke `>= 100%`), `evaluateBudgetCrossingForNewTx`, dan `formatBudgetHomeAlert`.
+- CRUD anggaran (`watchAllBudgets`, `upsertBudget` dengan validasi kategori pengeluaran biasa & nominal `1.000..1.000.000.000` serta mempertahankan `createdAt`, `deleteBudget` yang mengembalikan record terhapus, `restoreBudget`) dan query jendela ringan (`watchBudgetWindowExpenses`, `getBudgetWindowExpenses` memanfaatkan indeks `idx_transactions_type_date`) di `TanggalTuaRepository`, beserta provider `budgetsProvider`, `budgetWindowExpensesProvider` (0 query saat belum ada anggaran), `budgetEvaluationsProvider`, dan `budgetHomeAlertProvider`.
+- Layar `BudgetsScreen` (`lib/features/budgets/budgets_screen.dart`) dan sheet `BudgetSheet` (`lib/features/budgets/budget_sheet.dart`) dengan pemilih kategori grid 3 kolom berikon bulat berwarna, segmented `Minggu | Bulan`, pratinjau nominal langsung, validasi inline, hapus ber-undo yang memulihkan `createdAt`/`updatedAt` asli, header responsif, dan `Semantics` tombol terpisah (`clickable=true`).
+- Kartu ringkas `Anggaran` 3 teratas di bagian bawah `Ringkasan` (tetap tampil walau periode ringkasan kosong) dan banner peringatan anggaran di `Beranda` tepat di bawah `HeroCard` dengan prioritas banner tunggal `payday > budget`.
+- Deteksi ambang anggaran `80%`/`100%` lewat `captureBudgetSnapshotBeforeSave` dan `runNewTransactionEffects` di `QuickAddBar`, `QuickChips`, serta tambah transaksi baru di `TransactionSheet` (tidak memicu saat mengubah transaksi lama).
+- Unit & widget test baru: `test/domain/budgets_test.dart`, `test/widgets/budgets_screen_test.dart`, `test/widgets/budgets_integration_test.dart`, serta tambahan paritas SQL di `sql_domain_parity_test.dart`, kartu `Ringkasan` di `summary_screen_test.dart`, dan pengujian toast kombinasi `390 px` skala `1.3x` di `toast_and_mascot_test.dart`.
+
+### Changed
+- Menambahkan guard route-aware (`ModalRoute.of(context)?.isCurrent`) dan tata letak adaptif bertumpuk pada `AppToastOverlay` (`lib/widgets/app_toast.dart`) agar toast panjang kombinasi catatan pertama/milestone streak + ambang anggaran tetap terbaca utuh tanpa overflow, dengan tombol `Batalkan` minimal `44x44` yang selalu dapat ditekan di layar `390 px` skala teks `1.3x`.
+- Menambahkan `copyWith`, `==`, dan `hashCode` pada `BudgetRecord` di `lib/domain/models.dart`.
+
 ## [0.5.1] - 2026-12-30
 
 Maskot Receh dibuat lebih ekspresif (jahil tapi ramah) tanpa menambah package baru atau animasi loop terus-menerus, serta perbaikan aksesibilitas `Semantics` pada pil streak di header Beranda. Tidak ada perubahan skema database (`schemaVersion: 2`) maupun format cadangan JSON.
