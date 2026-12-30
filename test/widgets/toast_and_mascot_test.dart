@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' hide isNotNull;
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -306,4 +306,124 @@ void main() {
       }
     }
   });
+
+  testWidgets(
+    'combined first-log and milestone + budget crossing toasts stay readable and compact at 390px 1.3x',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      addTearDown(db.close);
+      await ensureSeeded(db, currentToday: '2026-11-22');
+      await (db.update(db.settingsEntries)..where((t) => t.id.equals('main')))
+          .write(
+            const SettingsEntriesCompanion(
+              hasOnboarded: Value(true),
+              openingBalance: Value(800000),
+              openingDate: Value('2026-11-01'),
+              nextPayday: Value('2026-12-01'),
+              paydayRepeat: Value('monthly'),
+              paydayDay: Value(1),
+              theme: Value('light'),
+            ),
+          );
+
+      final container = ProviderContainer(
+        overrides: [databaseProvider.overrideWithValue(db)],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              textScaler: TextScaler.linear(1.0),
+            ),
+            child: const TanggalTuaApp(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Short 1-line toast at 1.0x stays compact single-row
+      container.read(toastProvider.notifier).show(
+        message: 'Tersimpan · Kopi −18rb',
+        onUndo: () {},
+      );
+      await tester.pump();
+      expect(
+        tester.getRect(find.byType(AppToastOverlay)).height,
+        lessThanOrEqualTo(72),
+      );
+
+      // Re-pump at 1.3x text scale for combined streak + budget crossing toasts
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              textScaler: TextScaler.linear(1.3),
+            ),
+            child: const TanggalTuaApp(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Combined first-log + budget crossing (1.3x)
+      var undoCount = 0;
+      const firstLogMsg =
+          'Tersimpan · Ayam geprek ekstra pedas −30rb · Tercatat! Hari ke-2 berturut-turut. · Anggaran Makan sudah lewat Rp 15rb. Tidak apa-apa, kita pantau.';
+      container.read(toastProvider.notifier).show(
+        message: firstLogMsg,
+        onUndo: () => undoCount++,
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text(firstLogMsg), findsOneWidget);
+      final firstRect = tester.getRect(find.byType(AppToastOverlay));
+      final quickAddRect = tester.getRect(find.byType(QuickAddBar));
+      final undoRect1 = tester.getRect(
+        find.widgetWithText(TextButton, 'Batalkan'),
+      );
+      expect(firstRect.height, lessThanOrEqualTo(220));
+      expect(firstRect.bottom, lessThanOrEqualTo(quickAddRect.top));
+      expect(undoRect1.width, greaterThanOrEqualTo(44));
+      expect(undoRect1.height, greaterThanOrEqualTo(44));
+      expect(undoRect1.right, lessThanOrEqualTo(390));
+      await tester.tap(find.text('Batalkan'));
+      await tester.pump();
+      expect(undoCount, 1);
+
+      // Combined milestone + budget crossing (1.3x)
+      const milestoneMsg =
+          'Tersimpan · Makan malam −45rb · Keren! Streak 7 hari berturut-turut. · Anggaran Makan sudah lewat Rp 15rb. Tidak apa-apa, kita pantau.';
+      container.read(toastProvider.notifier).show(
+        message: milestoneMsg,
+        onUndo: () => undoCount++,
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text(milestoneMsg), findsOneWidget);
+      final mileRect = tester.getRect(find.byType(AppToastOverlay));
+      final undoRect2 = tester.getRect(
+        find.widgetWithText(TextButton, 'Batalkan'),
+      );
+      expect(mileRect.height, lessThanOrEqualTo(220));
+      expect(mileRect.bottom, lessThanOrEqualTo(quickAddRect.top));
+      expect(undoRect2.height, greaterThanOrEqualTo(44));
+      await tester.tap(find.text('Batalkan'));
+      await tester.pump();
+      expect(undoCount, 2);
+    },
+  );
 }
