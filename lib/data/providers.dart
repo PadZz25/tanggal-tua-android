@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/allowance.dart';
+import '../domain/budgets.dart';
 import '../domain/copy.dart';
 import '../domain/dates.dart';
 import '../domain/insights.dart';
@@ -607,4 +608,56 @@ final summaryViewDataProvider = Provider<AsyncValue<SummaryViewData>>((ref) {
       canNext: canGoNextPeriod(range, currentToday),
     );
   });
+});
+
+final budgetsProvider = StreamProvider<List<BudgetRecord>>((ref) {
+  return ref.watch(repositoryProvider).watchAllBudgets();
+});
+
+final budgetWindowExpensesProvider = StreamProvider<List<TransactionRecord>>((
+  ref,
+) {
+  final hasBudgets = ref.watch(
+    budgetsProvider.select((b) => (b.value ?? const []).isNotEmpty),
+  );
+  if (!hasBudgets) {
+    return Stream.value(const <TransactionRecord>[]);
+  }
+  final currentToday = ref.watch(todayProvider);
+  final window = getBudgetWindowRange(currentToday);
+  return ref
+      .watch(repositoryProvider)
+      .watchBudgetWindowExpenses(window.start, window.end);
+});
+
+final budgetEvaluationsProvider = Provider<List<BudgetEvaluation>>((ref) {
+  final budgets = ref.watch(budgetsProvider).value ?? const [];
+  if (budgets.isEmpty) return const [];
+  final expenses = ref.watch(budgetWindowExpensesProvider).value ?? const [];
+  final currentToday = ref.watch(todayProvider);
+  final loadedGoalIds = safeLoadedGoalIds(ref.watch(goalIdsProvider));
+  return evaluateAllBudgets(
+    budgets: budgets,
+    transactions: expenses,
+    today: currentToday,
+    existingGoalIds: loadedGoalIds,
+  );
+});
+
+final budgetHomeAlertProvider = Provider<({String text, bool hasHabis})?>((
+  ref,
+) {
+  final evals = ref.watch(budgetEvaluationsProvider);
+  if (evals.isEmpty) return null;
+  final catMap = ref.watch(categoryMapProvider);
+  final categoryNames = {for (final e in catMap.entries) e.key: e.value.name};
+  final text = formatBudgetHomeAlert(
+    evaluations: evals,
+    categoryNames: categoryNames,
+  );
+  if (text == null) return null;
+  return (
+    text: text,
+    hasHabis: evals.any((e) => e.status == BudgetStatus.habis),
+  );
 });

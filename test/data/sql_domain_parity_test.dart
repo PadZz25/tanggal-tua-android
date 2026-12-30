@@ -5,6 +5,7 @@ import 'package:tanggaltua/data/database.dart';
 import 'package:tanggaltua/data/repositories.dart';
 import 'package:tanggaltua/data/seed.dart';
 import 'package:tanggaltua/domain/allowance.dart';
+import 'package:tanggaltua/domain/budgets.dart';
 import 'package:tanggaltua/domain/dates.dart';
 import 'package:tanggaltua/domain/insights.dart';
 import 'package:tanggaltua/domain/models.dart';
@@ -477,6 +478,218 @@ void main() {
     expect(
       afterRestore.firstWhere((m) => m.date == yesterday),
       markedYesterday,
+    );
+  });
+
+  test('SQL budget window expenses and CRUD match lib/domain budgets', () async {
+    // 2026-12-01 is Tuesday; week starts 2026-11-30 (crosses month boundary).
+    const today = '2026-12-01';
+    await db.into(db.goals).insert(
+          GoalsCompanion.insert(
+            id: 'goal-b1',
+            name: 'Tabungan',
+            targetAmount: 1000000,
+            startDate: '2026-11-01',
+            deadline: '2027-06-01',
+            status: 'active',
+            createdAt: '2026-11-01T00:00:00Z',
+          ),
+        );
+
+    final created = await repo.upsertBudget(
+      categoryId: 'cat-makan',
+      period: BudgetPeriod.week,
+      amount: 100000,
+    );
+    await repo.upsertBudget(
+      categoryId: 'cat-jajan',
+      period: BudgetPeriod.month,
+      amount: 50000,
+    );
+
+    // Updating keeps original createdAt
+    final updated = await repo.upsertBudget(
+      categoryId: 'cat-makan',
+      period: BudgetPeriod.week,
+      amount: 120000,
+    );
+    expect(updated.createdAt, created.createdAt);
+    expect(updated.amount, 120000);
+
+    // Rejects system, income, and out-of-range budgets
+    await expectLater(
+      repo.upsertBudget(
+        categoryId: 'cat-tabungan',
+        period: BudgetPeriod.month,
+        amount: 50000,
+      ),
+      throwsArgumentError,
+    );
+    await expectLater(
+      repo.upsertBudget(
+        categoryId: 'cat-kiriman-ortu',
+        period: BudgetPeriod.month,
+        amount: 50000,
+      ),
+      throwsArgumentError,
+    );
+    await expectLater(
+      repo.upsertBudget(
+        categoryId: 'cat-makan',
+        period: BudgetPeriod.month,
+        amount: 500,
+      ),
+      throwsArgumentError,
+    );
+
+    await db.batch((b) {
+      b.insertAll(db.transactions, [
+        transactionToCompanion(
+          const TransactionRecord(
+            id: 'b-week-prev-month',
+            type: TransactionType.expense,
+            amount: 25000,
+            categoryId: 'cat-makan',
+            note: 'Senin akhir Nov',
+            date: '2026-11-30',
+            occurredAt: '2026-11-30T12:00:00Z',
+            source: TransactionSource.quick,
+            createdAt: '2026-11-30T12:00:00Z',
+            updatedAt: '2026-11-30T12:00:00Z',
+          ),
+        ),
+        transactionToCompanion(
+          const TransactionRecord(
+            id: 'b-outside-week',
+            type: TransactionType.expense,
+            amount: 40000,
+            categoryId: 'cat-makan',
+            note: 'Minggu lalu',
+            date: '2026-11-29',
+            occurredAt: '2026-11-29T12:00:00Z',
+            source: TransactionSource.quick,
+            createdAt: '2026-11-29T12:00:00Z',
+            updatedAt: '2026-11-29T12:00:00Z',
+          ),
+        ),
+        transactionToCompanion(
+          const TransactionRecord(
+            id: 'b-today',
+            type: TransactionType.expense,
+            amount: 20000,
+            categoryId: 'cat-makan',
+            note: 'Selasa',
+            date: today,
+            occurredAt: '2026-12-01T12:00:00Z',
+            source: TransactionSource.quick,
+            createdAt: '2026-12-01T12:00:00Z',
+            updatedAt: '2026-12-01T12:00:00Z',
+          ),
+        ),
+        transactionToCompanion(
+          const TransactionRecord(
+            id: 'b-income',
+            type: TransactionType.income,
+            amount: 90000,
+            categoryId: 'cat-jajan',
+            note: 'Masuk',
+            date: today,
+            occurredAt: '2026-12-01T13:00:00Z',
+            source: TransactionSource.quick,
+            createdAt: '2026-12-01T13:00:00Z',
+            updatedAt: '2026-12-01T13:00:00Z',
+          ),
+        ),
+        transactionToCompanion(
+          const TransactionRecord(
+            id: 'b-adj',
+            type: TransactionType.adjustment,
+            amount: -10000,
+            categoryId: 'cat-jajan',
+            note: 'Koreksi',
+            date: today,
+            occurredAt: '2026-12-01T14:00:00Z',
+            source: TransactionSource.form,
+            createdAt: '2026-12-01T14:00:00Z',
+            updatedAt: '2026-12-01T14:00:00Z',
+          ),
+        ),
+        transactionToCompanion(
+          const TransactionRecord(
+            id: 'b-active-goal',
+            type: TransactionType.expense,
+            amount: 30000,
+            categoryId: 'cat-jajan',
+            goalId: 'goal-b1',
+            note: 'Setor target',
+            date: today,
+            occurredAt: '2026-12-01T15:00:00Z',
+            source: TransactionSource.form,
+            createdAt: '2026-12-01T15:00:00Z',
+            updatedAt: '2026-12-01T15:00:00Z',
+          ),
+        ),
+        transactionToCompanion(
+          const TransactionRecord(
+            id: 'b-orphan-goal',
+            type: TransactionType.expense,
+            amount: 12000,
+            categoryId: 'cat-jajan',
+            goalId: 'goal-missing',
+            note: 'Yatim',
+            date: today,
+            occurredAt: '2026-12-01T16:00:00Z',
+            source: TransactionSource.form,
+            createdAt: '2026-12-01T16:00:00Z',
+            updatedAt: '2026-12-01T16:00:00Z',
+          ),
+        ),
+      ]);
+    });
+
+    final budgets = await repo.watchAllBudgets().first;
+    final window = getBudgetWindowRange(today);
+    final sqlExpenses = await repo.getBudgetWindowExpenses(
+      window.start,
+      window.end,
+    );
+    final sqlStreamExpenses = await repo
+        .watchBudgetWindowExpenses(window.start, window.end)
+        .first;
+    expect(sqlExpenses, sqlStreamExpenses);
+
+    final allTxs = await repo.getAllTransactions();
+    final sqlEvals = evaluateAllBudgets(
+      budgets: budgets,
+      transactions: sqlExpenses,
+      today: today,
+      existingGoalIds: const {'goal-b1'},
+    );
+    final domainEvals = evaluateAllBudgets(
+      budgets: budgets,
+      transactions: allTxs,
+      today: today,
+      existingGoalIds: const {'goal-b1'},
+    );
+    expect(sqlEvals, domainEvals);
+    expect(
+      sqlEvals.firstWhere((e) => e.budget.categoryId == 'cat-makan').spent,
+      45000,
+    );
+    expect(
+      sqlEvals.firstWhere((e) => e.budget.categoryId == 'cat-jajan').spent,
+      12000,
+    );
+
+    // Delete returns deleted record, restore keeps exact createdAt and updatedAt
+    final deleted = await repo.deleteBudget('cat-makan');
+    expect(deleted, updated);
+    expect(await repo.deleteBudget('cat-makan'), isNull);
+    await repo.restoreBudget(deleted!);
+    final afterRestore = await repo.getAllBudgets();
+    expect(
+      afterRestore.firstWhere((b) => b.categoryId == 'cat-makan'),
+      updated,
     );
   });
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../domain/budgets.dart';
 import '../domain/dates.dart';
 import '../domain/id.dart';
 import '../domain/models.dart';
@@ -129,6 +130,16 @@ TransactionsCompanion transactionToCompanion(TransactionRecord tx) {
     source: tx.source.name,
     createdAt: tx.createdAt,
     updatedAt: tx.updatedAt,
+  );
+}
+
+BudgetsCompanion budgetToCompanion(BudgetRecord b) {
+  return BudgetsCompanion.insert(
+    categoryId: b.categoryId,
+    period: b.period.name,
+    amount: b.amount,
+    createdAt: b.createdAt,
+    updatedAt: b.updatedAt,
   );
 }
 
@@ -623,9 +634,113 @@ class TanggalTuaRepository {
     return mapDayMark(existing);
   }
 
+  Stream<List<BudgetRecord>> watchAllBudgets() {
+    return (db.select(db.budgets)
+          ..orderBy([(b) => OrderingTerm.asc(b.categoryId)]))
+        .watch()
+        .map((rows) => rows.map(mapBudget).toList());
+  }
+
   Future<List<BudgetRecord>> getAllBudgets() async {
-    final rows = await db.select(db.budgets).get();
+    final rows = await (db.select(db.budgets)
+          ..orderBy([(b) => OrderingTerm.asc(b.categoryId)]))
+        .get();
     return rows.map(mapBudget).toList();
+  }
+
+  Future<BudgetRecord> upsertBudget({
+    required String categoryId,
+    required BudgetPeriod period,
+    required int amount,
+  }) async {
+    if (categoryId.isEmpty ||
+        categoryId == systemCategorySavingId ||
+        categoryId == systemCategoryWithdrawId) {
+      throw ArgumentError(
+        'Anggaran hanya berlaku untuk kategori pengeluaran biasa.',
+      );
+    }
+
+    final cat = await (db.select(
+      db.categories,
+    )..where((c) => c.id.equals(categoryId))).getSingleOrNull();
+    if (cat != null && (cat.kind != CategoryKind.expense.name || cat.isSystem)) {
+      throw ArgumentError(
+        'Anggaran hanya berlaku untuk kategori pengeluaran biasa.',
+      );
+    }
+
+    if (amount < minBudgetAmount || amount > maxBudgetAmount) {
+      throw ArgumentError(
+        'Nominal anggaran harus antara Rp 1.000 sampai Rp 1.000.000.000.',
+      );
+    }
+
+    final nowIso = DateTime.now().toIso8601String();
+    final existing = await (db.select(
+      db.budgets,
+    )..where((b) => b.categoryId.equals(categoryId))).getSingleOrNull();
+
+    final record = BudgetRecord(
+      categoryId: categoryId,
+      period: period,
+      amount: amount,
+      createdAt: existing?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+    );
+    await db
+        .into(db.budgets)
+        .insertOnConflictUpdate(budgetToCompanion(record));
+    return record;
+  }
+
+  Future<BudgetRecord?> deleteBudget(String categoryId) async {
+    final existing = await (db.select(
+      db.budgets,
+    )..where((b) => b.categoryId.equals(categoryId))).getSingleOrNull();
+    if (existing == null) return null;
+    await (db.delete(
+      db.budgets,
+    )..where((b) => b.categoryId.equals(categoryId))).go();
+    return mapBudget(existing);
+  }
+
+  Future<void> restoreBudget(BudgetRecord budget) async {
+    await db
+        .into(db.budgets)
+        .insertOnConflictUpdate(budgetToCompanion(budget));
+  }
+
+  SimpleSelectStatement<$TransactionsTable, Transaction>
+  _budgetWindowExpensesQuery(String startDate, String endDate) {
+    return db.select(db.transactions)
+      ..where(
+        (t) =>
+            t.type.equals(TransactionType.expense.name) &
+            t.date.isBiggerOrEqualValue(startDate) &
+            t.date.isSmallerOrEqualValue(endDate),
+      )
+      ..orderBy([
+        (t) => OrderingTerm.desc(t.date),
+        (t) => OrderingTerm.desc(t.occurredAt),
+      ]);
+  }
+
+  Stream<List<TransactionRecord>> watchBudgetWindowExpenses(
+    String startDate,
+    String endDate,
+  ) {
+    return _budgetWindowExpensesQuery(startDate, endDate)
+        .watch()
+        .map((rows) => rows.map(mapTransaction).toList());
+  }
+
+  Future<List<TransactionRecord>> getBudgetWindowExpenses(
+    String startDate,
+    String endDate,
+  ) async {
+    final rows = await _budgetWindowExpensesQuery(startDate, endDate).get();
+    return rows.map(mapTransaction).toList();
   }
 
   Future<void> resetAllData([String? currentToday]) async {
