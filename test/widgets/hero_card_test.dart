@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -606,5 +607,46 @@ void main() {
     );
     expect(find.text(mascotTapMessages[HomeStateKind.normal]![0]), findsOneWidget);
     expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('mascot bubble semantics exposes tap action and hint', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    try {
+      final normalState = getHomeState(
+        today: today,
+        nextPayday: nextPayday,
+        currentBalance: 764000,
+        spentToday: 35000,
+        tanggalTuaThreshold: 30000,
+      );
+      final normalCopy = getMascotCopy(
+        state: HomeStateKind.normal,
+        today: today,
+        remainingToday: normalState.remainingToday,
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          HeroCard(
+            state: normalState,
+            nextPayday: nextPayday,
+            today: today,
+            onRecordIncome: () {},
+            onEditPayday: () {},
+          ),
+        ),
+      );
+
+      final bubbleNode = tester.getSemantics(find.text(normalCopy));
+      expect(
+        bubbleNode.getSemanticsData().hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      expect(bubbleNode.hint, 'Ketuk untuk menyapa maskot Receh');
+    } finally {
+      handle.dispose();
+    }
   });
 }

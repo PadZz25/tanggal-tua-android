@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -119,6 +120,7 @@ void main() {
       final node = tester.getSemantics(pillFinder);
       expect(node.label, 'Streak mencatat 0 hari');
       expect(node.label, isNot(contains('Tanggal Tua')));
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
     } finally {
       handle.dispose();
     }
