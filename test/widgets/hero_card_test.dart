@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tanggaltua/domain/allowance.dart';
+import 'package:tanggaltua/domain/copy.dart';
 import 'package:tanggaltua/domain/dates.dart';
 import 'package:tanggaltua/domain/models.dart';
 import 'package:tanggaltua/domain/streak.dart';
@@ -97,7 +98,10 @@ void main() {
     expect(find.text('Jatah hari ini'), findsOneWidget);
     expect(find.text('Rp 88,8rb'), findsOneWidget);
     expect(find.text('dari jatah Rp 88,8rb · terpakai Rp 0'), findsOneWidget);
-    expect(find.text('Hari baru, jatah penuh. Yuk jajan seperlunya.'), findsOneWidget);
+    expect(
+      find.text(getMascotCopy(state: HomeStateKind.fresh, today: today)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('tanggalTua replaces left label with yellow pill and short chip', (

@@ -3,23 +3,68 @@ import 'money.dart';
 
 const Map<HomeStateKind, List<String>> mascotMessages = {
   HomeStateKind.normal: [
-    'Masih aman. Satu kopi lagi masih boleh.',
-    'Santai, jatah hari ini masih longgar.',
-    'Pelan-pelan aja, kamu di jalur.',
+    'Masih aman. Satu es teh masih lolos sensor.',
+    'Santai, jatah hari ini masih lumayan lega.',
+    'Pelan-pelan aja, ritmemu lagi cakep.',
   ],
-  HomeStateKind.fresh: ['Hari baru, jatah penuh. Yuk jajan seperlunya.'],
+  HomeStateKind.fresh: [
+    'Hari baru, jatah utuh. Mau ditahan sampai siang?',
+    'Jatah hari ini masih utuh. Pakai buat yang paling kamu mau ya.',
+  ],
   HomeStateKind.tanggalTua: [
-    'Tanggal tua nih. Tarik napas, kita atur bareng.',
-    'Sisa dikit, tapi masih cukup kalau dipilih-pilih.',
+    'Agak tipis nih. Mode pilih-pilih diaktifkan ya.',
+    'Sisa dikit, tapi kita masih bisa bertahan bareng.',
   ],
   HomeStateKind.over: [
-    'Hari ini lewat {overAmount}. Tenang, jatah besok kita sesuaikan.',
+    'Lewat {overAmount} nih. Santai, besok kita atur ulang.',
+    'Ups, kelewatan {overAmount}. Yang penting sudah dicatat jujur.',
   ],
-  HomeStateKind.broke: ['Dompet lagi kosong. Kita cari jalan pelan-pelan.'],
+  HomeStateKind.broke: [
+    'Dompet lagi mode hemat ekstrem. Kita atur napas dulu ya.',
+    'Saldo lagi kosong, bukan salahmu kok. Pelan-pelan kita isi lagi.',
+  ],
   HomeStateKind.paydayNeeded: [
-    'Kiriman udah masuk? Catat dulu biar jatahnya akurat.',
+    'Tanggal kiriman lewat nih. Udah masuk? Sini dicatat.',
+    'Saatnya update tanggal kiriman biar jatahmu hidup lagi.',
   ],
 };
+
+const List<String> _normalTapMessages = [
+  'Eh, jangan dicolek mulu. Jatahmu masih aman kok.',
+  'Hehe, geli. Tapi jajan tetap dipikir dulu ya.',
+  'Aku koin, bukan tombol diskon, ya.',
+  'Mau kopi? Intip sisa jatah dulu ya.',
+  'Aman, aku cuma mantau sambil kedip.',
+];
+
+const Map<HomeStateKind, List<String>> mascotTapMessages = {
+  HomeStateKind.normal: _normalTapMessages,
+  HomeStateKind.fresh: _normalTapMessages,
+  HomeStateKind.tanggalTua: [
+    'Heh, dicolek tidak bikin saldo nambah lho.',
+    'Mode hemat sedang bekerja. Tolong kerja samanya ya.',
+    'Keringatanku keluar nih, tapi kita masih aman.',
+  ],
+  HomeStateKind.over: [
+    'Duh, aku ikut deg-degan dikit. Besok kita kalem ya.',
+    'Sudah dicatat aja sudah keren. Sisanya kita rapikan besok.',
+    'Jangan panik, angka ini masih bisa kita kejar.',
+  ],
+  HomeStateKind.broke: [
+    'Aku lagi rebahan dulu ya, tenagaku ikutan tipis.',
+    'Colek boleh, traktir aku saldo juga boleh.',
+    'Mode hemat total aktif. Fokus bertahan dulu aja.',
+  ],
+  HomeStateKind.paydayNeeded: [
+    'Kalau kiriman udah masuk, kabari aku ya.',
+    'Atur tanggal kiriman dulu yuk, biar aku bisa hitung lagi.',
+  ],
+};
+
+const List<String> mascotCheerTapMessages = [
+  'Masih heboh nih! Streak-mu lagi cakep banget.',
+  'Biar koinnya loncat lagi, kamu memang rajin nyatat.',
+];
 
 int _hashDateString(String dateStr) {
   var hash = 0;
@@ -42,6 +87,18 @@ String getMascotCopy({
     return chosen.replaceAll('{overAmount}', formatted);
   }
   return chosen;
+}
+
+String getMascotTapCopy({
+  required HomeStateKind state,
+  required int tapIndex,
+  bool isCelebrating = false,
+}) {
+  final list = isCelebrating
+      ? mascotCheerTapMessages
+      : mascotTapMessages[state]!;
+  final safeIndex = tapIndex < 0 ? 0 : tapIndex;
+  return list[safeIndex % list.length];
 }
 
 const Map<ParseErrorCode, String> parserHints = {
