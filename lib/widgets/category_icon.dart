@@ -31,6 +31,8 @@ IconData iconDataForCategory(String iconName) {
       return Icons.add_circle_outline_rounded;
     case 'PiggyBank':
       return Icons.savings_rounded;
+    case 'SlidersHorizontal':
+      return Icons.tune_rounded;
     case 'MoreHorizontal':
     default:
       return Icons.more_horiz_rounded;
@@ -41,28 +43,34 @@ class CategoryIconBadge extends StatelessWidget {
   const CategoryIconBadge({
     super.key,
     required this.category,
+    this.isAdjustment = false,
     this.size = 40,
-    this.iconSize = 20,
+    this.iconSize,
   });
 
   final CategoryRecord? category;
+  final bool isAdjustment;
   final double size;
-  final double iconSize;
+  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
-    final tone = context.appColors.toneFor(category?.tone ?? 'lainnya');
+    final toneName = isAdjustment ? 'transport' : (category?.tone ?? 'lainnya');
+    final iconName = isAdjustment
+        ? 'SlidersHorizontal'
+        : (category?.icon ?? 'MoreHorizontal');
+    final tone = context.appColors.toneFor(toneName);
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         color: tone.bg,
-        borderRadius: BorderRadius.circular(12),
+        shape: BoxShape.circle,
       ),
       alignment: Alignment.center,
       child: Icon(
-        iconDataForCategory(category?.icon ?? 'MoreHorizontal'),
-        size: iconSize,
+        iconDataForCategory(iconName),
+        size: iconSize ?? (size * 0.48).roundToDouble(),
         color: tone.ink,
       ),
     );
