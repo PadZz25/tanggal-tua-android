@@ -4,6 +4,23 @@ All notable changes to Tanggal Tua Android are documented in this file.
 
 The format follows Keep a Changelog, and this project uses Semantic Versioning (`versionName+versionCode`).
 
+## [0.4.0] - 2026-12-30
+
+Penambahan tab ke-4 `Ringkasan` (ringkasan mingguan & bulanan, chart donut & batang harian, insight aturan `R1-R4`), chip filter kategori & rentang tanggal di `Riwayat`, token warna chart (`PA-36`), serta penyeragaman penuh perlakuan transaksi tabungan yatim di Beranda, Riwayat, Ringkasan, Insight, dan ekspor CSV.
+
+### Added
+- Tab navigasi ke-4 `Ringkasan` (`PA-01`, `PA-02`) dengan segmented `Minggu | Bulan`, navigator periode `< | label | >` yang dibatasi `openingDate..today`, kartu angka 2 kolom (`Total keluar`, `Total masuk`, `Selisih`, `Rata-rata per hari`, baris kondisional `Ditabung`, dan kalimat perbandingan adil hari-yang-sama), serta state kosong bermaskot.
+- `CategoryDonutChart` (`PA-03`) berbasis `CustomPainter` ringan (`180 px`, tebal `26 px`, celah `2 px`, `RepaintBoundary`, patuh `disableAnimations`) beserta legenda yang saat diketuk membuka tab `Riwayat` terfilter kategori dan rentang tanggal.
+- `DailyExpenseChart` (`PA-04`) berbasis `CustomPainter` ringan (7 batang `Sen-Min` untuk Minggu atau semua hari berlabel `1, 5, 10, 15, 20, 25, 30` untuk Bulan, kotak putus-putus hari depan, pil `4 px` hari nol) dengan interaksi tap dan geser horizontal tanpa mengganggu scroll vertikal.
+- Logika `lib/domain/summary.dart`, `lib/domain/insights.dart` (`R4 -> R1 maks 2 -> R2 -> R3`, maks 3 item), dan `InsightsCard` (`PA-05`) dengan panel `"Kenapa muncul?"` (`formatFull`).
+- Filter SQL opsional kategori & rentang tanggal (`watchTransactionsInDateRange` dan `watchTransactions` dengan fallback `cat-lainnya-expense`/`cat-lainnya-income`) serta chip hapus filter `"{Kategori} · {Rentang} ×"` di `Riwayat` (`PA-31`).
+- Token warna chart 9 kategori (`chartColors`) dan status anggaran (`statusHampir`, `statusHampirBg`, `statusHabisBg`) di `AppColors` (`PA-36`) dengan test kontras WCAG `>= 3:1` / `>= 4,5:1`.
+- Unit & widget test baru: `chart_contrast_test.dart`, `summary_test.dart`, `insights_test.dart`, `summary_screen_test.dart`, serta tambahan paritas SQL & benchmark 1.000 transaksi di `sql_domain_parity_test.dart`.
+
+### Changed
+- Menyamakan perlakuan transaksi tabungan yatim (`isLinkedGoalTransaction`, fail-closed saat data target belum/gagal dimuat) di `computeBalances` / `watchBalances` (`spentToday` Beranda), kolom `linked` pada `exportToCsv`, `Ringkasan`, dan `Insight`. Format JSON backup (`exportToJson`) tetap menyimpan `goalId` mentah agar kompatibel penuh dengan web.
+- Memperbarui tautan `"Atur kiriman berikutnya"` di `HomeScreen` agar tetap mengarah ke tab `Pengaturan` (kini indeks `3`).
+
 ## [0.3.0] - 2026-12-30
 
 Penyelarasan alur Onboarding, form `TransactionSheet`, layar `Riwayat`, layar `Pengaturan` inline, perlindungan transaksi tabungan yatim (`PA-10`), serta timer pergantian hari tengah malam (`PA-35`) agar setara dengan versi web `1.1.0`.

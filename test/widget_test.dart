@@ -100,7 +100,7 @@ void main() {
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.themeMode, ThemeMode.dark);
     await tester.scrollUntilVisible(
-      find.text('Tanggal Tua · Versi 0.3.0+5'),
+      find.text('Tanggal Tua · Versi 0.4.0+6'),
       300,
       scrollable: find
           .descendant(
@@ -110,7 +110,7 @@ void main() {
           .first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Tanggal Tua · Versi 0.3.0+5'), findsOneWidget);
+    expect(find.text('Tanggal Tua · Versi 0.4.0+6'), findsOneWidget);
   });
 
   testWidgets('Batalkan toast auto-dismisses after 5 seconds without swipe', (
