@@ -21,16 +21,18 @@ final repositoryProvider = Provider<TanggalTuaRepository>((ref) {
   return TanggalTuaRepository(ref.watch(databaseProvider));
 });
 
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
 final todayProvider = NotifierProvider<TodayNotifier, String>(
   TodayNotifier.new,
 );
 
 class TodayNotifier extends Notifier<String> {
   @override
-  String build() => todayDate();
+  String build() => todayDate(ref.read(clockProvider)());
 
   void refresh() {
-    final current = todayDate();
+    final current = todayDate(ref.read(clockProvider)());
     if (state != current) {
       state = current;
     }

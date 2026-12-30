@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'data/providers.dart';
 import 'data/seed.dart';
+import 'domain/dates.dart';
 import 'domain/models.dart';
 import 'features/history/history_screen.dart';
 import 'features/home/home_screen.dart';
@@ -22,25 +25,44 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
     with WidgetsBindingObserver {
   bool _bootstrapping = true;
   Object? _bootstrapError;
+  Timer? _midnightTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scheduleMidnightTimer();
     _bootstrap();
   }
 
   @override
   void dispose() {
+    _midnightTimer?.cancel();
+    _midnightTimer = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _scheduleMidnightTimer() {
+    _midnightTimer?.cancel();
+    final delay = durationUntilNextMidnight(ref.read(clockProvider)());
+    _midnightTimer = Timer(delay, _handleDateChangeCheck);
+  }
+
+  void _handleDateChangeCheck({bool forcePaydayCheck = false}) {
+    if (!mounted) return;
+    final previousToday = ref.read(todayProvider);
+    ref.read(todayProvider.notifier).refresh();
+    if (forcePaydayCheck || ref.read(todayProvider) != previousToday) {
+      unawaited(_checkPaydayRoll());
+    }
+    _scheduleMidnightTimer();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      ref.read(todayProvider.notifier).refresh();
-      _checkPaydayRoll();
+      _handleDateChangeCheck(forcePaydayCheck: true);
     }
   }
 
