@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tanggaltua/domain/allowance.dart';
+import 'package:tanggaltua/domain/dates.dart';
 import 'package:tanggaltua/domain/models.dart';
+import 'package:tanggaltua/domain/streak.dart';
 import 'package:tanggaltua/features/home/hero_card.dart';
 import 'package:tanggaltua/theme/app_theme.dart';
 import 'package:tanggaltua/widgets/mascot.dart';
@@ -347,4 +349,106 @@ void main() {
 
     expect(find.text('Rp 42,3rb'), findsOneWidget);
   });
+
+  testWidgets(
+    'MascotCelebration shows cheer on normal, suppresses on wrong date or urgent states',
+    (tester) async {
+      const celebration = MascotCelebration(
+        mood: MascotMood.cheer,
+        message: 'Keren! Streak 3 hari berturut-turut terjaga.',
+        date: today,
+      );
+
+      final normalState = getHomeState(
+        today: today,
+        nextPayday: nextPayday,
+        currentBalance: 764000,
+        spentToday: 35000,
+        tanggalTuaThreshold: 30000,
+      );
+      await tester.pumpWidget(
+        _wrap(
+          HeroCard(
+            state: normalState,
+            celebration: celebration,
+            nextPayday: nextPayday,
+            today: today,
+            onRecordIncome: () {},
+            onEditPayday: () {},
+          ),
+        ),
+      );
+      expect(
+        find.text('Keren! Streak 3 hari berturut-turut terjaga.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<RecehMascot>(find.byType(RecehMascot)).mood, MascotMood.cheer);
+
+      // Wrong date suppresses celebration
+      await tester.pumpWidget(
+        _wrap(
+          HeroCard(
+            state: normalState,
+            celebration: MascotCelebration(
+              mood: MascotMood.cheer,
+              message: celebration.message,
+              date: addDays(today, -1),
+            ),
+            nextPayday: nextPayday,
+            today: today,
+            onRecordIncome: () {},
+            onEditPayday: () {},
+          ),
+        ),
+      );
+      expect(find.text(celebration.message), findsNothing);
+      expect(
+        tester.widget<RecehMascot>(find.byType(RecehMascot)).mood,
+        normalState.mood,
+      );
+
+      // Urgent states suppress celebration
+      final overState = getHomeState(
+        today: today,
+        nextPayday: nextPayday,
+        currentBalance: 100000,
+        spentToday: 50000,
+        tanggalTuaThreshold: 30000,
+      );
+      final brokeState = getHomeState(
+        today: today,
+        nextPayday: nextPayday,
+        currentBalance: -10000,
+        spentToday: 20000,
+        tanggalTuaThreshold: 30000,
+      );
+      final paydayState = getHomeState(
+        today: today,
+        nextPayday: today,
+        currentBalance: 500000,
+        spentToday: 0,
+        tanggalTuaThreshold: 30000,
+      );
+
+      for (final urgent in [overState, brokeState, paydayState]) {
+        await tester.pumpWidget(
+          _wrap(
+            HeroCard(
+              state: urgent,
+              celebration: celebration,
+              nextPayday: urgent == paydayState ? today : nextPayday,
+              today: today,
+              onRecordIncome: () {},
+              onEditPayday: () {},
+            ),
+          ),
+        );
+        expect(find.text(celebration.message), findsNothing);
+        expect(
+          tester.widget<RecehMascot>(find.byType(RecehMascot)).mood,
+          urgent.mood,
+        );
+      }
+    },
+  );
 }

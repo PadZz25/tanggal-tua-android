@@ -12,6 +12,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/segmented_control.dart';
+import 'post_save_effects.dart';
 
 Future<void> showTransactionSheet(
   BuildContext context, {
@@ -156,6 +157,7 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
     final repo = ref.read(repositoryProvider);
     final toastNotifier = ref.read(toastProvider.notifier);
     final mascotReaction = ref.read(mascotReactionTickProvider.notifier);
+    final mascotCelebration = ref.read(mascotCelebrationProvider.notifier);
 
     try {
       if (existing != null) {
@@ -173,6 +175,10 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
             date: _selectedDate,
           ),
         );
+        // Decision 2 (Opsi A): editing to expense clears any no_spend mark on that date.
+        if (!isAdj && _type == TransactionType.expense) {
+          await repo.removeDayMark(_selectedDate);
+        }
         HapticFeedback.lightImpact();
         if (mounted) {
           Navigator.of(context).pop();
@@ -180,6 +186,15 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
           return;
         }
       } else {
+        final currentToday = ref.read(todayProvider);
+        final lastCelebratedStreak =
+            ref.read(settingsProvider).value?.lastCelebratedStreak ?? 0;
+        final loggedTxDatesBefore =
+            ref.read(loggedTransactionDatesProvider).value ??
+            await repo.getLoggedTransactionDates();
+        final dayMarksBefore =
+            ref.read(dayMarksProvider).value ?? await repo.getAllDayMarks();
+
         final created = await repo.addTransaction(
           type: _type,
           amount: parsedAmount,
@@ -188,16 +203,23 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
           date: _selectedDate,
           source: TransactionSource.form,
         );
-        HapticFeedback.lightImpact();
-        mascotReaction.trigger();
         if (mounted) {
           Navigator.of(context).pop();
-          toastNotifier.show(
-            message: formatSavedToastMessage(created),
-            onUndo: () => repo.deleteTransaction(created.id),
-          );
-          return;
         }
+        await runNewTransactionEffects(
+          repo: repo,
+          toastNotifier: toastNotifier,
+          mascotReaction: mascotReaction,
+          mascotCelebration: mascotCelebration,
+          createdTx: created,
+          loggedTxDatesBefore: loggedTxDatesBefore,
+          dayMarksBefore: dayMarksBefore,
+          lastCelebratedStreak: lastCelebratedStreak,
+          today: currentToday,
+          baseMessage: formatSavedToastMessage(created),
+          undoTx: () => repo.deleteTransaction(created.id),
+        );
+        return;
       }
       if (mounted) Navigator.of(context).pop();
     } catch (_) {

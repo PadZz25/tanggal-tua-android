@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +8,7 @@ import '../../domain/money.dart';
 import '../../domain/parser/parse_quick_add.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_toast.dart';
+import '../transactions/post_save_effects.dart';
 
 class QuickAddBar extends ConsumerStatefulWidget {
   const QuickAddBar({super.key});
@@ -49,7 +49,16 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
       case ParseSuccess():
         final toastNotifier = ref.read(toastProvider.notifier);
         final mascotReaction = ref.read(mascotReactionTickProvider.notifier);
+        final mascotCelebration = ref.read(mascotCelebrationProvider.notifier);
         final repo = ref.read(repositoryProvider);
+        final lastCelebratedStreak =
+            ref.read(settingsProvider).value?.lastCelebratedStreak ?? 0;
+        final loggedTxDatesBefore =
+            ref.read(loggedTransactionDatesProvider).value ??
+            await repo.getLoggedTransactionDates();
+        final dayMarksBefore =
+            ref.read(dayMarksProvider).value ?? await repo.getAllDayMarks();
+
         final created = await repo.addTransaction(
           type: result.type,
           amount: result.amount,
@@ -58,15 +67,23 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
           date: result.date,
           source: TransactionSource.quick,
         );
-        HapticFeedback.lightImpact();
-        mascotReaction.trigger();
-        if (!mounted) return;
-        _controller.clear();
-        _focusNode.unfocus();
-        if (_hintMessage != null) setState(() => _hintMessage = null);
-        toastNotifier.show(
-          message: formatSavedToastMessage(created),
-          onUndo: () => repo.deleteTransaction(created.id),
+        if (mounted) {
+          _controller.clear();
+          _focusNode.unfocus();
+          if (_hintMessage != null) setState(() => _hintMessage = null);
+        }
+        await runNewTransactionEffects(
+          repo: repo,
+          toastNotifier: toastNotifier,
+          mascotReaction: mascotReaction,
+          mascotCelebration: mascotCelebration,
+          createdTx: created,
+          loggedTxDatesBefore: loggedTxDatesBefore,
+          dayMarksBefore: dayMarksBefore,
+          lastCelebratedStreak: lastCelebratedStreak,
+          today: currentToday,
+          baseMessage: formatSavedToastMessage(created),
+          undoTx: () => repo.deleteTransaction(created.id),
         );
     }
   }

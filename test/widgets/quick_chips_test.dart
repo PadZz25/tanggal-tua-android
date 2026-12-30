@@ -67,7 +67,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 450));
 
       expect(find.text('Rp 788.000'), findsOneWidget);
-      expect(find.text('Tersimpan · Kopi −12rb'), findsOneWidget);
+      expect(find.textContaining('Tersimpan · Kopi −12rb'), findsOneWidget);
       final kopiAfterTap = await (db.select(
         db.templates,
       )..where((t) => t.id.equals(kopiBefore.id))).getSingle();

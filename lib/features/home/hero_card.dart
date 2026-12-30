@@ -4,6 +4,7 @@ import '../../domain/copy.dart';
 import '../../domain/dates.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
+import '../../domain/streak.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/mascot.dart';
 import '../../widgets/progress_bar.dart';
@@ -195,6 +196,7 @@ class HeroCard extends StatelessWidget {
     required this.today,
     required this.onRecordIncome,
     required this.onEditPayday,
+    this.celebration,
     this.showPaydayBanner = false,
     this.onDismissPaydayBanner,
   });
@@ -204,6 +206,7 @@ class HeroCard extends StatelessWidget {
   final String today;
   final VoidCallback onRecordIncome;
   final VoidCallback onEditPayday;
+  final MascotCelebration? celebration;
   final bool showPaydayBanner;
   final VoidCallback? onDismissPaydayBanner;
 
@@ -219,11 +222,19 @@ class HeroCard extends StatelessWidget {
     final chipText = state.state == HomeStateKind.tanggalTua
         ? '$shortPayday · ${state.daysLeft} hari lagi'
         : 'Kiriman $shortPayday · ${state.daysLeft} hari lagi';
-    final mascotCopy = getMascotCopy(
-      state: state.state,
+    final showCelebration = canShowMascotCelebration(
+      celebration: celebration,
+      homeState: state.state,
       today: today,
-      remainingToday: state.remainingToday,
     );
+    final displayMood = showCelebration ? celebration!.mood : state.mood;
+    final mascotCopy = showCelebration
+        ? celebration!.message
+        : getMascotCopy(
+            state: state.state,
+            today: today,
+            remainingToday: state.remainingToday,
+          );
 
     final banner = showPaydayBanner
         ? Padding(
@@ -317,7 +328,7 @@ class HeroCard extends StatelessWidget {
           else
             _AllowanceBody(state: state),
           const SizedBox(height: 12),
-          _MascotBubble(mood: state.mood, text: mascotCopy),
+          _MascotBubble(mood: displayMood, text: mascotCopy),
         ],
       ),
     );
@@ -595,7 +606,10 @@ class _BalanceLine extends StatelessWidget {
       label:
           '${UiStrings.remainingBalanceLabel} ${formatSpokenRupiah(currentBalance)}',
       excludeSemantics: true,
-      child: Row(
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
             UiStrings.remainingBalanceLabel,
@@ -605,7 +619,6 @@ class _BalanceLine extends StatelessWidget {
               color: colors.heroMuted,
             ),
           ),
-          const SizedBox(width: 6),
           Text(
             formatFull(currentBalance),
             style: TextStyle(

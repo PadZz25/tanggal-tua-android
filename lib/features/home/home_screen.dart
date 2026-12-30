@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,10 +9,12 @@ import '../../domain/savings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
+import '../transactions/post_save_effects.dart';
 import '../transactions/transaction_sheet.dart';
 import 'hero_card.dart';
 import 'quick_add_bar.dart';
 import 'quick_chips.dart';
+import 'streak_sheet.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -69,6 +70,8 @@ class _HomeHeader extends ConsumerWidget {
         Expanded(
           child: Text(
             UiStrings.appName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
@@ -76,6 +79,14 @@ class _HomeHeader extends ConsumerWidget {
             ),
           ),
         ),
+        const SizedBox(width: 8),
+        _StreakPill(
+          onTap: () => showStreakSheet(
+            context,
+            onRecordTransaction: () => showTransactionSheet(context),
+          ),
+        ),
+        const SizedBox(width: 8),
         SizedBox(
           width: 44,
           height: 44,
@@ -95,12 +106,79 @@ class _HomeHeader extends ConsumerWidget {
   }
 }
 
+class _StreakPill extends ConsumerWidget {
+  const _StreakPill({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final currentStreak = ref.watch(
+      streakProvider.select((s) => s.currentStreak),
+    );
+    return Semantics(
+      button: true,
+      label: 'Streak mencatat $currentStreak hari',
+      excludeSemantics: true,
+      child: Material(
+        color: colors.surface,
+        shape: StadiumBorder(side: BorderSide(color: colors.borderControl)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.local_fire_department_rounded,
+                    size: 16,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '$currentStreak hari',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: colors.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _HeroSection extends ConsumerWidget {
   const _HeroSection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Decision 3c (Opsi A): clear celebration permanently when entering urgent states.
+    ref.listen<HomeStateKind?>(
+      homeStateProvider.select((h) => h?.state),
+      (_, next) {
+        if (next == HomeStateKind.over ||
+            next == HomeStateKind.broke ||
+            next == HomeStateKind.paydayNeeded) {
+          ref.read(mascotCelebrationProvider.notifier).clear();
+        }
+      },
+    );
     final homeState = ref.watch(homeStateProvider);
+    final celebration = ref.watch(mascotCelebrationProvider);
     final nextPayday = ref.watch(
       settingsProvider.select((s) => s.value?.nextPayday),
     );
@@ -110,6 +188,7 @@ class _HeroSection extends ConsumerWidget {
 
     return HeroCard(
       state: homeState,
+      celebration: celebration,
       nextPayday: nextPayday,
       today: currentToday,
       showPaydayBanner: showPaydayBanner,
@@ -135,16 +214,32 @@ class _QuickChipsSection extends ConsumerWidget {
     final currentToday = ref.read(todayProvider);
     final toastNotifier = ref.read(toastProvider.notifier);
     final mascotReaction = ref.read(mascotReactionTickProvider.notifier);
+    final mascotCelebration = ref.read(mascotCelebrationProvider.notifier);
     final repo = ref.read(repositoryProvider);
+    final lastCelebratedStreak =
+        ref.read(settingsProvider).value?.lastCelebratedStreak ?? 0;
+    final loggedTxDatesBefore =
+        ref.read(loggedTransactionDatesProvider).value ??
+        await repo.getLoggedTransactionDates();
+    final dayMarksBefore =
+        ref.read(dayMarksProvider).value ?? await repo.getAllDayMarks();
+
     final result = await repo.applyTemplateQuickTap(
       templateId: tpl.id,
       date: currentToday,
     );
-    HapticFeedback.lightImpact();
-    mascotReaction.trigger();
-    toastNotifier.show(
-      message: 'Tersimpan · ${tpl.label} ${formatShort(-tpl.amount)}',
-      onUndo: () => repo.revertTemplateQuickTap(
+    await runNewTransactionEffects(
+      repo: repo,
+      toastNotifier: toastNotifier,
+      mascotReaction: mascotReaction,
+      mascotCelebration: mascotCelebration,
+      createdTx: result.transaction,
+      loggedTxDatesBefore: loggedTxDatesBefore,
+      dayMarksBefore: dayMarksBefore,
+      lastCelebratedStreak: lastCelebratedStreak,
+      today: currentToday,
+      baseMessage: 'Tersimpan · ${tpl.label} ${formatShort(-tpl.amount)}',
+      undoTx: () => repo.revertTemplateQuickTap(
         templateId: tpl.id,
         transactionId: result.transaction.id,
         previousUsageCount: result.previousUsageCount,
