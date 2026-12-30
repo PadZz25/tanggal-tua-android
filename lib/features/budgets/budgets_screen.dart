@@ -43,7 +43,7 @@ class BudgetsScreen extends ConsumerWidget {
                         context,
                       ).scale(1.0);
                       final stackHeader =
-                          constraints.maxWidth < 360 || textScale >= 1.25;
+                          constraints.maxWidth < 320 || textScale >= 1.25;
                       final titleRow = Row(
                         children: [
                           SizedBox(
