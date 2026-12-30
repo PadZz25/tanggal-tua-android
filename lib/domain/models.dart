@@ -394,6 +394,36 @@ class BudgetRecord {
   final int amount;
   final String createdAt;
   final String updatedAt;
+
+  BudgetRecord copyWith({
+    String? categoryId,
+    BudgetPeriod? period,
+    int? amount,
+    String? createdAt,
+    String? updatedAt,
+  }) {
+    return BudgetRecord(
+      categoryId: categoryId ?? this.categoryId,
+      period: period ?? this.period,
+      amount: amount ?? this.amount,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BudgetRecord &&
+          categoryId == other.categoryId &&
+          period == other.period &&
+          amount == other.amount &&
+          createdAt == other.createdAt &&
+          updatedAt == other.updatedAt;
+
+  @override
+  int get hashCode =>
+      Object.hash(categoryId, period, amount, createdAt, updatedAt);
 }
 
 class AllowanceCalculation {
