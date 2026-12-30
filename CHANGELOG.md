@@ -4,6 +4,23 @@ All notable changes to Tanggal Tua Android are documented in this file.
 
 The format follows Keep a Changelog, and this project uses Semantic Versioning (`versionName+versionCode`).
 
+## [0.5.0] - 2026-12-30
+
+Penambahan fitur Streak Mencatat (`PA-06`), ekspresi maskot `cheer` dan `wink` (`PA-37`), efek perayaan milestone pasca-simpan, serta perapian struktur painter `RecehMascot` agar mudah diperluas di `0.5.1`. Tidak ada perubahan skema database (`schemaVersion: 2`) maupun format cadangan JSON.
+
+### Added
+- Logika domain murni `lib/domain/streak.dart`: perhitungan `currentStreak`, `longestStreak`, masa tenggang `isPendingToday`, kalender `last14Days`, milestone `[3, 7, 14, 30, 60, 100]` dengan reset baseline setelah streak putus, copy catatan pertama hari ini, copy milestone, copy streak putus, dan helper `canShowMascotCelebration`.
+- Query SQL ringan `watchLoggedTransactionDates` / `getLoggedTransactionDates` (memanfaatkan indeks `idx_transactions_type_date`) dan CRUD `day_marks` (`watchDayMarks`, `markNoSpendDay`, `restoreDayMark`, `removeDayMark` yang mengembalikan record terhapus) di `TanggalTuaRepository`, serta provider `dayMarksProvider`, `loggedTransactionDatesProvider`, `streakProvider`, dan `mascotCelebrationProvider`.
+- Ekspresi maskot baru `cheer` (mata lengkung ceria, 3 sinar koin, senyum lebar) dan `wink` (kedip satu mata) pada `MascotMood` dan `RecehMascot`.
+- Pil streak `{N} hari` di header Beranda (`44 px`, `tabularFigures`, judul `Expanded` dengan `ellipsis`) dan bottom sheet `StreakSheet` (kalender 14 hari, status dinamis, tombol utama `"Catat transaksi"`, tombol sekunder `"Hari ini tidak ada pengeluaran"`, keterangan bantu, dan `"Batalkan penanda hari ini"`).
+- Efek pasca-simpan `lib/features/transactions/post_save_effects.dart` yang terhubung di `QuickAddBar`, chip template cepat, `TransactionSheet`, dan `StreakSheet`: copy catatan pertama hari ini, perayaan milestone dengan undo yang mengembalikan `lastCelebratedStreak`, serta penghapusan otomatis penanda `no_spend` saat ada pengeluaran di tanggal yang sama (pulih kembali dengan `createdAt` asli saat `Batalkan`).
+- Unit & widget test baru: `test/domain/streak_test.dart`, `test/widgets/streak_sheet_test.dart`, serta tambahan test di `toast_and_mascot_test.dart`, `sql_domain_parity_test.dart`, `hero_card_test.dart`, `quick_add_bar_test.dart`, dan `quick_chips_test.dart`.
+
+### Changed
+- Merapikan `_RecehPainter` di `lib/widgets/mascot.dart` menjadi helper terpisah (`_paintCoinBase`, `_paintEyes`, `_paintMouth`, `_paintCheeks`, `_paintAccents`) yang exhaustive pada `MascotMood` untuk memudahkan perluasan ekspresi di `0.5.1`.
+- Perayaan `MascotCelebration` (`cheer` + pesan milestone di `HeroCard`) gugur otomatis saat transaksi berikutnya disimpan (kecuali mencapai milestone baru), saat hari berganti (dicek di `app.dart` pada timer tengah malam dan saat app kembali ke foreground), atau saat Hero masuk ke state `over`, `broke`, maupun `paydayNeeded`.
+- Mengubah `_BalanceLine` pada `HeroCard` dari `Row` menjadi `Wrap` agar tidak overflow di lebar `390 px` pada skala teks `1.3x`.
+
 ## [0.4.0] - 2026-12-30
 
 Penambahan tab ke-4 `Ringkasan` (ringkasan mingguan & bulanan, chart donut & batang harian, insight aturan `R1-R4`), chip filter kategori & rentang tanggal di `Riwayat`, token warna chart (`PA-36`), serta penyeragaman penuh perlakuan transaksi tabungan yatim di Beranda, Riwayat, Ringkasan, Insight, dan ekspor CSV.
