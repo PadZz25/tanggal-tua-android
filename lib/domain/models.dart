@@ -355,6 +355,53 @@ class GoalRecord {
   final GoalStatus status;
   final int lastMilestone;
   final String createdAt;
+
+  GoalRecord copyWith({
+    String? id,
+    String? name,
+    int? targetAmount,
+    String? startDate,
+    String? deadline,
+    GoalStatus? status,
+    int? lastMilestone,
+    String? createdAt,
+  }) {
+    return GoalRecord(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      targetAmount: targetAmount ?? this.targetAmount,
+      startDate: startDate ?? this.startDate,
+      deadline: deadline ?? this.deadline,
+      status: status ?? this.status,
+      lastMilestone: lastMilestone ?? this.lastMilestone,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GoalRecord &&
+          id == other.id &&
+          name == other.name &&
+          targetAmount == other.targetAmount &&
+          startDate == other.startDate &&
+          deadline == other.deadline &&
+          status == other.status &&
+          lastMilestone == other.lastMilestone &&
+          createdAt == other.createdAt;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    targetAmount,
+    startDate,
+    deadline,
+    status,
+    lastMilestone,
+    createdAt,
+  );
 }
 
 class DayMarkRecord {
