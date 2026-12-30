@@ -4,6 +4,24 @@ All notable changes to Tanggal Tua Android are documented in this file.
 
 The format follows Keep a Changelog, and this project uses Semantic Versioning (`versionName+versionCode`).
 
+## [0.3.0] - 2026-12-30
+
+Penyelarasan alur Onboarding, form `TransactionSheet`, layar `Riwayat`, layar `Pengaturan` inline, perlindungan transaksi tabungan yatim (`PA-10`), serta timer pergantian hari tengah malam (`PA-35`) agar setara dengan versi web `1.1.0`.
+
+### Changed
+- Onboarding diselaraskan menjadi 4 layar (saldo awal dengan preset nominal `300rb`/`500rb`/`850rb`/`1,5jt`, jadwal kiriman bulanan/mingguan lewat `PaydayScheduleControl`, kartu tema radio, dan pratinjau jatah harian).
+- `CategoryIconBadge` diubah menjadi bulat penuh dengan dukungan ikon koreksi saldo (`tune`).
+- `TransactionSheet` diselaraskan: default kategori `Makan` (pengeluaran) / `Kiriman ortu` (pemasukan), catatan kosong terisi otomatis dari nama kategori, tombol tutup `X`, grid kategori 3 kolom tanpa elipsis agar seluruh nama terbaca penuh, baris aksi `Hapus | Batal | Simpan` yang adaptif (`Wrap`) untuk mencegah overflow, serta dukungan ubah dan hapus transaksi `adjustment` dengan tetap mempertahankan tanda negatif/positif.
+- `Riwayat` memakai header solid dengan tombol `"+ Tambah"`, menyertakan transaksi `adjustment` pada filter `Keluar`/`Masuk`, menghapus gesture swipe `Dismissible`, menggantinya dengan tombol ikon tong sampah `44x44` dengan undo `5` detik, dan menampilkan CTA di kartu kosong.
+- `Pengaturan` beralih ke kontrol inline: tema (`AppSegmentedVariant.primaryChecked`), jadwal kiriman mingguan/bulanan/tidak berulang, koreksi saldo inline dengan validasi nominal negatif dan toast saat selisih nol, kartu inline `Batas Mode Tanggal Tua` (`PA-34`) tepat di bawah koreksi saldo, template catat cepat (template baru masuk di paling atas, info `dipakai Nx`, tombol urut/ubah/hapus dengan undo `restoreTemplate`), label `Cadangan terakhir`, nama berkas CSV `tanggal-tua-transaksi-YYYY-MM-DD.csv`, pilihan mode impor inline dengan dialog konfirmasi wajib untuk `Ganti semua`, panel konfirmasi inline `Hapus semua data`, dan kartu `Tentang` bermaskot Receh.
+- Seluruh notifikasi di Pengaturan kini lewat `toastProvider`.
+
+### Added
+- Perlindungan `PA-10` (fail-closed): transaksi ber-`goalId` tetap terkunci selama `goalIdsProvider` masih dimuat atau gagal dimuat, dan baru bisa diedit/dihapus (dengan membersihkan `goalId`) jika target aslinya benar-benar sudah tidak ada.
+- `PA-35`: `clockProvider`, timer pergantian hari tengah malam di `TanggalTuaApp`, dan cek ulang tanggal saat aplikasi kembali ke foreground (`AppLifecycleState.resumed`) untuk memperbarui `todayProvider` dan menjalankan `rollPayday` otomatis.
+- Komponen `PaydayScheduleControl` dan varian gaya pada `AppSegmentedControl`.
+- Unit/widget test baru: `payday_schedule_control_test.dart`, `onboarding_screen_test.dart`, `transaction_sheet_test.dart`, `history_screen_test.dart`, `settings_screen_test.dart`, `app_midnight_test.dart`, serta pembaruan `savings_test.dart`, `dates_test.dart`, `sql_domain_parity_test.dart`, dan `import_dialog_test.dart`.
+
 ## [0.2.0] - 2026-12-29
 
 Penyelarasan tampilan dan interaksi Beranda, input cepat, toast, serta gaya bar navigasi bawah agar setara dengan versi web `1.1.0` sambil menjaga optimasi performa `0.1.1`.

@@ -82,5 +82,5 @@ abstract final class UiStrings {
   static const recordIncomeCta = 'Catat pemasukan';
   static const savingsLockedMessage =
       'Transaksi ini terkait target tabungan. Kelola di versi web atau lewat cadangan data.';
-  static const versionLabel = 'Versi 0.2.0+4';
+  static const versionLabel = 'Versi 0.3.0+5';
 }
