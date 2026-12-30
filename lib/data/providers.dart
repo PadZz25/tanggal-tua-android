@@ -7,6 +7,7 @@ import '../domain/copy.dart';
 import '../domain/dates.dart';
 import '../domain/models.dart';
 import '../domain/parser/keywords.dart';
+import '../domain/savings.dart';
 import 'database.dart';
 import 'repositories.dart';
 
@@ -213,7 +214,12 @@ final filteredTransactionsProvider =
         HistoryFilter.expense => TransactionType.expense,
         HistoryFilter.income => TransactionType.income,
       };
-      return ref.watch(repositoryProvider).watchTransactions(filterType: type);
+      return ref
+          .watch(repositoryProvider)
+          .watchTransactions(
+            filterType: type,
+            includeSignedAdjustments: true,
+          );
     });
 
 sealed class HistoryListItem {
@@ -249,6 +255,7 @@ final historyListItemsProvider = Provider<AsyncValue<List<HistoryListItem>>>((
 ) {
   final filter = ref.watch(historyFilterProvider);
   final txsAsync = ref.watch(filteredTransactionsProvider(filter));
+  final loadedGoalIds = safeLoadedGoalIds(ref.watch(goalIdsProvider));
 
   return txsAsync.whenData((rows) {
     if (rows.isEmpty) return const [];
@@ -260,8 +267,8 @@ final historyListItemsProvider = Provider<AsyncValue<List<HistoryListItem>>>((
       var dailyExpense = 0;
       while (end < rows.length && rows[end].date == date) {
         final tx = rows[end];
-        // Match allowance rules: exclude adjustment and savings transfers (goalId != null).
-        if (tx.type == TransactionType.expense && tx.goalId == null) {
+        if (tx.type == TransactionType.expense &&
+            !isLinkedGoalTransaction(tx, loadedGoalIds)) {
           dailyExpense += tx.amount;
         }
         end++;

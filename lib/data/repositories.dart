@@ -250,10 +250,28 @@ class TanggalTuaRepository {
 
   Stream<List<TransactionRecord>> watchTransactions({
     TransactionType? filterType,
+    bool includeSignedAdjustments = false,
   }) {
     final query = db.select(db.transactions);
     if (filterType != null) {
-      query.where((t) => t.type.equals(filterType.name));
+      if (includeSignedAdjustments && filterType == TransactionType.expense) {
+        query.where(
+          (t) =>
+              t.type.equals(TransactionType.expense.name) |
+              (t.type.equals(TransactionType.adjustment.name) &
+                  t.amount.isSmallerThanValue(0)),
+        );
+      } else if (includeSignedAdjustments &&
+          filterType == TransactionType.income) {
+        query.where(
+          (t) =>
+              t.type.equals(TransactionType.income.name) |
+              (t.type.equals(TransactionType.adjustment.name) &
+                  t.amount.isBiggerThanValue(0)),
+        );
+      } else {
+        query.where((t) => t.type.equals(filterType.name));
+      }
     }
     query.orderBy([
       (t) => OrderingTerm.desc(t.date),

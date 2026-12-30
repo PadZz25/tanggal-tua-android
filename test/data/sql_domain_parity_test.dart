@@ -229,5 +229,23 @@ void main() {
       final dartFiltered = all.where((t) => t.type == filter).toList();
       expect(sqlFiltered, dartFiltered);
     }
+
+    final sqlExpenseWithAdj = await repo
+        .watchTransactions(
+          filterType: TransactionType.expense,
+          includeSignedAdjustments: true,
+        )
+        .first;
+    expect(sqlExpenseWithAdj.map((t) => t.id), contains('adj-neg'));
+    expect(sqlExpenseWithAdj.map((t) => t.id), isNot(contains('adj-pos')));
+
+    final sqlIncomeWithAdj = await repo
+        .watchTransactions(
+          filterType: TransactionType.income,
+          includeSignedAdjustments: true,
+        )
+        .first;
+    expect(sqlIncomeWithAdj.map((t) => t.id), contains('adj-pos'));
+    expect(sqlIncomeWithAdj.map((t) => t.id), isNot(contains('adj-neg')));
   });
 }
