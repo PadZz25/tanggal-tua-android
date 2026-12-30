@@ -15,6 +15,21 @@ const List<String> monthsShortId = [
   'Des',
 ];
 
+const List<String> monthsFullId = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
 const List<String> daysShortId = [
   'Sen',
   'Sel',
@@ -117,6 +132,16 @@ String formatWeekdayShortDate(String dateStr) {
   final weekday = getIsoWeekday(dateStr);
   final fullName = daysFullId[weekday - 1];
   return '$fullName, ${formatShortDate(dateStr)}';
+}
+
+String formatDateRangeLabel(String start, String end) {
+  final s = parseDateParts(start);
+  final e = parseDateParts(end);
+  if (s.month == e.month && s.year == e.year) {
+    final monthLabel = monthsShortId[e.month - 1];
+    return '${s.day}\u2013${e.day} $monthLabel';
+  }
+  return '${formatShortDate(start)}\u2013${formatShortDate(end)}';
 }
 
 ({String nextPayday, bool rolled}) rollPayday(

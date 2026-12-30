@@ -68,6 +68,20 @@ abstract final class UiStrings {
   static const undoButton = 'Batalkan';
   static const emptyToday = 'Belum ada catatan hari ini. Yuk catat yang pertama.';
   static const emptyHistory = 'Belum ada riwayat transaksi yang cocok.';
+  static const emptySummary =
+      'Belum ada catatan di periode ini. Yuk catat dulu.';
+  static const summaryNoExpense = 'Belum ada pengeluaran';
+  static const summaryTitle = 'Ringkasan';
+  static const summaryPeriodWeek = 'Minggu';
+  static const summaryPeriodMonth = 'Bulan';
+  static const summaryTotalExpense = 'Total keluar';
+  static const summaryTotalIncome = 'Total masuk';
+  static const summaryNet = 'Selisih';
+  static const summaryAvgPerDay = 'Rata-rata per hari';
+  static const summaryCategoryTitle = 'Pengeluaran per kategori';
+  static const summaryDailyTitle = 'Pengeluaran per hari';
+  static const summaryInsightsEmpty =
+      'Belum ada insight. Catat beberapa hari dulu, nanti muncul di sini.';
   static const privacySummary = 'Datamu hanya ada di perangkat ini.';
   static const deleteAllConfirm = 'Hapus semua data? Ini tidak bisa dibatalkan.';
   static const paydayPrompt = 'Kiriman sudah masuk? Catat';

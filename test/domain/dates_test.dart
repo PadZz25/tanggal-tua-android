@@ -25,6 +25,11 @@ void main() {
       expect(formatHistoryDayHeader('2026-11-17', '2026-11-18'), 'Kemarin');
       expect(formatHistoryDayHeader('2026-11-10', '2026-11-18'), 'Sel, 10 Nov');
       expect(formatWeekdayShortDate('2026-11-28'), 'Sabtu, 28 Nov');
+      expect(formatDateRangeLabel('2026-11-16', '2026-11-22'), '16\u201322 Nov');
+      expect(
+        formatDateRangeLabel('2026-11-30', '2026-12-06'),
+        '30 Nov\u20136 Des',
+      );
     });
 
     test('defaultNextPayday chooses 1st of next month', () {
