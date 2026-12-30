@@ -293,12 +293,32 @@ void main() {
   });
 
   test('CSV export includes UTF-8 BOM, linked column, and formula escaping', () async {
+    await db.into(db.goals).insert(
+          GoalsCompanion.insert(
+            id: 'g-1',
+            name: 'Tabungan HP',
+            targetAmount: 3000000,
+            startDate: '2026-11-01',
+            deadline: '2027-05-01',
+            status: 'active',
+            createdAt: '2026-11-01T00:00:00Z',
+          ),
+        );
     await repo.addTransaction(
       type: TransactionType.expense,
       amount: 10000,
       categoryId: 'cat-tabungan',
       goalId: 'g-1',
       note: '=SUM(A1)',
+      date: '2026-11-21',
+      source: TransactionSource.form,
+    );
+    await repo.addTransaction(
+      type: TransactionType.expense,
+      amount: 7000,
+      categoryId: 'cat-makan',
+      goalId: 'g-missing',
+      note: 'Eks tabungan',
       date: '2026-11-21',
       source: TransactionSource.form,
     );
@@ -315,6 +335,7 @@ void main() {
     expect(csv.startsWith(utf8Bom), isTrue);
     expect(csv, contains('date,type,amount,category,note,linked'));
     expect(csv, contains("'=SUM(A1),ya"));
+    expect(csv, contains('Eks tabungan,tidak'));
     expect(csv, contains('"Teh, ""manis""",tidak'));
   });
 }

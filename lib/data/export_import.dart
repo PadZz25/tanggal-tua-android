@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'package:drift/drift.dart';
 
 import '../domain/models.dart';
+import '../domain/savings.dart';
 import '../domain/money.dart';
 import '../domain/parser/keywords.dart';
 import 'database.dart';
@@ -159,6 +160,7 @@ Future<String> exportToCsv(AppDatabase db) async {
   final repo = TanggalTuaRepository(db);
   final categories = await repo.getAllCategories();
   final transactions = await repo.getAllTransactions();
+  final existingGoalIds = (await repo.getAllGoals()).map((g) => g.id).toSet();
   final categoryNames = {for (final c in categories) c.id: c.name};
 
   final rows = <String>['date,type,amount,category,note,linked'];
@@ -174,7 +176,9 @@ Future<String> exportToCsv(AppDatabase db) async {
         _escapeCsvCell(tx.amount),
         _escapeCsvCell(categoryName),
         _escapeCsvCell(tx.note),
-        _escapeCsvCell(tx.goalId != null ? 'ya' : 'tidak'),
+        _escapeCsvCell(
+          isLinkedGoalTransaction(tx, existingGoalIds) ? 'ya' : 'tidak',
+        ),
       ].join(','),
     );
   }

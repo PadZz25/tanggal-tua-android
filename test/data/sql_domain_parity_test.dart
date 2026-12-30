@@ -131,6 +131,20 @@ void main() {
         createdAt: '2026-12-28T08:00:00Z',
         updatedAt: '2026-12-28T08:00:00Z',
       ),
+      // Orphan savings transfer on today (goal does not exist -> counts as spentToday)
+      const TransactionRecord(
+        id: 'sav-orphan',
+        type: TransactionType.expense,
+        amount: 15000,
+        categoryId: 'cat-makan',
+        goalId: 'goal-missing',
+        note: 'Eks tabungan',
+        date: today,
+        occurredAt: '2026-12-28T08:30:00Z',
+        source: TransactionSource.form,
+        createdAt: '2026-12-28T08:30:00Z',
+        updatedAt: '2026-12-28T08:30:00Z',
+      ),
       // Savings withdrawal on another day (increases balance)
       const TransactionRecord(
         id: 'sav-withdraw',
@@ -196,6 +210,17 @@ void main() {
       ),
     ];
 
+    await db.into(db.goals).insert(
+          GoalsCompanion.insert(
+            id: 'goal-laptop',
+            name: 'Laptop',
+            targetAmount: 5000000,
+            startDate: '2026-12-01',
+            deadline: '2027-06-01',
+            status: 'active',
+            createdAt: '2026-12-01T00:00:00Z',
+          ),
+        );
     await db.batch((b) {
       b.insertAll(db.transactions, fixtures.map(transactionToCompanion).toList());
     });
@@ -206,6 +231,7 @@ void main() {
       openingDate: openingDate,
       today: today,
       transactions: all,
+      existingGoalIds: {'goal-laptop'},
     );
     final sqlBalances = await repo
         .watchBalances(
@@ -215,7 +241,7 @@ void main() {
         )
         .first;
     expect(sqlBalances, expectedBalances);
-    expect(sqlBalances.spentToday, 32000);
+    expect(sqlBalances.spentToday, 47000);
 
     final sqlTop3 = await repo.watchTodayTopTransactions(today, limit: 3).first;
     final dartTop3 = all.where((t) => t.date == today).take(3).toList();

@@ -1,5 +1,6 @@
 import 'dates.dart';
 import 'models.dart';
+import 'savings.dart';
 
 const int defaultTanggalTuaThreshold = 30000;
 
@@ -8,6 +9,7 @@ const int defaultTanggalTuaThreshold = 30000;
   required String openingDate,
   required String today,
   required Iterable<TransactionRecord> transactions,
+  Set<String>? existingGoalIds,
 }) {
   var currentBalance = openingBalance;
   var spentToday = 0;
@@ -23,10 +25,10 @@ const int defaultTanggalTuaThreshold = 30000;
       }
     }
 
-    // Savings transfers (goalId != null) lower balance evenly across remaining days, not spentToday.
+    // Active goal transfers lower balance evenly across remaining days; orphan goalIds count as spentToday.
     if (tx.date == today &&
         tx.type == TransactionType.expense &&
-        tx.goalId == null) {
+        !isLinkedGoalTransaction(tx, existingGoalIds)) {
       spentToday += tx.amount;
     }
   }

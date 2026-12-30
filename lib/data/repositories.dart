@@ -216,7 +216,7 @@ class TanggalTuaRepository {
               ELSE 0
             END), 0) AS delta,
             COALESCE(SUM(CASE
-              WHEN date = ?2 AND type = 'expense' AND goal_id IS NULL THEN amount
+              WHEN date = ?2 AND type = 'expense' AND (goal_id IS NULL OR NOT EXISTS (SELECT 1 FROM goals g WHERE g.id = transactions.goal_id)) THEN amount
               ELSE 0
             END), 0) AS spent_today
           FROM transactions
@@ -225,7 +225,7 @@ class TanggalTuaRepository {
             Variable.withString(openingDate),
             Variable.withString(today),
           ],
-          readsFrom: {db.transactions},
+          readsFrom: {db.transactions, db.goals},
         )
         .watchSingle()
         .map(

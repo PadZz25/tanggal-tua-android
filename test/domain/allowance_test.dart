@@ -211,5 +211,45 @@ void main() {
       );
       expect(afterWithdrawState.dailyAllowance, 65000);
     });
+
+    test('orphan goalId counts in spentToday only when existingGoalIds omits it (fail-closed on null)', () {
+      final txs = [
+        _tx(
+          id: 'active-save',
+          type: TransactionType.expense,
+          amount: 100000,
+          date: '2026-11-18',
+          categoryId: 'cat-tabungan',
+          goalId: 'goal-active',
+        ),
+        _tx(
+          id: 'orphan-save',
+          type: TransactionType.expense,
+          amount: 15000,
+          date: '2026-11-18',
+          categoryId: 'cat-makan',
+          goalId: 'goal-missing',
+        ),
+      ];
+
+      final unknownGoals = computeBalances(
+        openingBalance: 500000,
+        openingDate: '2026-11-18',
+        today: '2026-11-18',
+        transactions: txs,
+      );
+      expect(unknownGoals.currentBalance, 385000);
+      expect(unknownGoals.spentToday, 0);
+
+      final loadedGoals = computeBalances(
+        openingBalance: 500000,
+        openingDate: '2026-11-18',
+        today: '2026-11-18',
+        transactions: txs,
+        existingGoalIds: {'goal-active'},
+      );
+      expect(loadedGoals.currentBalance, 385000);
+      expect(loadedGoals.spentToday, 15000);
+    });
   });
 }
