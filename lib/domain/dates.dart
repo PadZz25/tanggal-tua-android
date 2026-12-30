@@ -162,3 +162,28 @@ String formatWeekdayShortDate(String dateStr) {
   final nextYear = p.month == 12 ? p.year + 1 : p.year;
   return (nextPayday: clampDate(nextYear, nextMonth), rolled: true);
 }
+
+final RegExp _isoDatePrefix = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+String formatLastBackupLabel(String? lastExportAt, String currentToday) {
+  if (lastExportAt == null || lastExportAt.length < 10) {
+    return 'Belum pernah';
+  }
+  final dateStr = lastExportAt.substring(0, 10);
+  if (!_isoDatePrefix.hasMatch(dateStr)) {
+    return 'Belum pernah';
+  }
+  final parts = parseDateParts(dateStr);
+  final formatted = '${formatShortDate(dateStr)} ${parts.year}';
+  final diff = daysBetween(dateStr, currentToday);
+  if (diff <= 0) {
+    return '$formatted (hari ini)';
+  }
+  return '$formatted ($diff hari lalu)';
+}
+
+Duration durationUntilNextMidnight(DateTime now) {
+  final nextMidnight = DateTime(now.year, now.month, now.day + 1, 0, 0, 0, 50);
+  final diff = nextMidnight.difference(now);
+  return diff < const Duration(seconds: 1) ? const Duration(seconds: 1) : diff;
+}

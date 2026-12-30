@@ -114,5 +114,31 @@ void main() {
         (nextPayday: '2026-11-28', rolled: false),
       );
     });
+
+    test('formatLastBackupLabel handles null, invalid, today, and past dates', () {
+      expect(formatLastBackupLabel(null, '2026-11-22'), 'Belum pernah');
+      expect(formatLastBackupLabel('rusak', '2026-11-22'), 'Belum pernah');
+      expect(
+        formatLastBackupLabel('2026-11-22T09:00:00Z', '2026-11-22'),
+        '22 Nov 2026 (hari ini)',
+      );
+      expect(
+        formatLastBackupLabel('2026-11-12T09:00:00Z', '2026-11-22'),
+        '12 Nov 2026 (10 hari lalu)',
+      );
+    });
+
+    test('durationUntilNextMidnight targets 00:00:00.050 with 1s floor', () {
+      final nearMidnight = DateTime(2026, 11, 22, 23, 59, 55);
+      expect(
+        durationUntilNextMidnight(nearMidnight),
+        const Duration(seconds: 5, milliseconds: 50),
+      );
+      final almostMidnight = DateTime(2026, 11, 22, 23, 59, 59, 800);
+      expect(
+        durationUntilNextMidnight(almostMidnight),
+        const Duration(seconds: 1),
+      );
+    });
   });
 }

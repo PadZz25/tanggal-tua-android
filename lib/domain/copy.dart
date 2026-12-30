@@ -71,6 +71,13 @@ abstract final class UiStrings {
   static const privacySummary = 'Datamu hanya ada di perangkat ini.';
   static const deleteAllConfirm = 'Hapus semua data? Ini tidak bisa dibatalkan.';
   static const paydayPrompt = 'Kiriman sudah masuk? Catat';
+  static const paydayRepeatLabel = 'Ulangi';
+  static const paydayRepeatNone = 'Tidak';
+  static const paydayRepeatWeekly = 'Tiap minggu';
+  static const paydayRepeatMonthly = 'Tiap bulan';
+  static const paydayWeekdayLabel = 'Hari kiriman';
+  static const paydayWeeklyPreviewPrefix = 'Kiriman berikutnya:';
+  static const paydayScheduleUpdated = 'Jadwal kiriman diperbarui';
   static const setNextPaydayCta = 'Atur kiriman berikutnya';
   static const recordIncomeCta = 'Catat pemasukan';
   static const savingsLockedMessage =
