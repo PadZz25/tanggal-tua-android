@@ -7,7 +7,6 @@ import 'package:tanggaltua/app.dart';
 import 'package:tanggaltua/data/database.dart';
 import 'package:tanggaltua/data/providers.dart';
 import 'package:tanggaltua/data/seed.dart';
-import 'package:tanggaltua/domain/streak.dart';
 import 'package:tanggaltua/features/home/quick_add_bar.dart';
 
 class _FixedTodayNotifier extends TodayNotifier {
@@ -124,12 +123,7 @@ void main() {
 
     expect(tester.widget<TextField>(input).controller!.text, isEmpty);
     expect(tester.widget<TextField>(input).focusNode!.hasFocus, isFalse);
-    expect(
-      find.text(
-        'Tersimpan · Kopi −18rb · ${getFirstLogTodayCopy('2026-11-22', 1)}',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Tersimpan · Kopi −18rb'), findsOneWidget);
   });
 
   testWidgets('NavigationBar hides while keyboard viewInsets bottom > 0', (

@@ -214,7 +214,7 @@ void main() {
         today: '2026-11-22',
         existingGoalIds: const {},
       ),
-      'Anggaran Makan tinggal Rp 15rb.',
+      'Anggaran Makan hampir habis',
     );
 
     expect(
@@ -226,7 +226,7 @@ void main() {
         today: '2026-11-22',
         existingGoalIds: const {},
       ),
-      'Anggaran Makan sudah habis. Tidak apa-apa, kita pantau.',
+      'Anggaran Makan habis',
     );
 
     expect(
@@ -238,7 +238,7 @@ void main() {
         today: '2026-11-22',
         existingGoalIds: const {},
       ),
-      'Anggaran Makan sudah lewat Rp 15rb. Tidak apa-apa, kita pantau.',
+      'Anggaran Makan lewat Rp 15rb',
     );
 
     // Ignored: income, adjustment, active goal, out-of-period date
@@ -286,7 +286,7 @@ void main() {
         today: '2026-11-22',
         existingGoalIds: const {'goal-1'},
       ),
-      'Anggaran Makan tinggal Rp 10rb.',
+      'Anggaran Makan hampir habis',
     );
     expect(
       evaluateBudgetCrossingForNewTx(
@@ -301,7 +301,7 @@ void main() {
     );
   });
 
-  test('formatBudgetHomeAlert picks up to 2 most severe alerts', () {
+  test('formatBudgetHomeAlert picks single most severe alert with +N lagi suffix', () {
     final names = {
       'cat-makan': 'Makan',
       'cat-jajan': 'Jajan',
@@ -316,6 +316,40 @@ void main() {
     expect(
       formatBudgetHomeAlert(evaluations: evalsAman, categoryNames: names),
       isNull,
+    );
+
+    final evalsOne = evaluateAllBudgets(
+      budgets: [
+        _budget(categoryId: 'cat-makan', amount: 100000),
+        _budget(categoryId: 'cat-transport', amount: 100000),
+      ],
+      transactions: [
+        _tx(id: '1', categoryId: 'cat-makan', amount: 113000),
+        _tx(id: '2', categoryId: 'cat-transport', amount: 30000),
+      ],
+      today: '2026-11-22',
+      existingGoalIds: const {},
+    );
+    expect(
+      formatBudgetHomeAlert(evaluations: evalsOne, categoryNames: names),
+      'Makan lewat Rp 13rb',
+    );
+
+    final evalsTwo = evaluateAllBudgets(
+      budgets: [
+        _budget(categoryId: 'cat-makan', amount: 100000),
+        _budget(categoryId: 'cat-jajan', amount: 100000),
+      ],
+      transactions: [
+        _tx(id: '1', categoryId: 'cat-makan', amount: 113000),
+        _tx(id: '2', categoryId: 'cat-jajan', amount: 85000),
+      ],
+      today: '2026-11-22',
+      existingGoalIds: const {},
+    );
+    expect(
+      formatBudgetHomeAlert(evaluations: evalsTwo, categoryNames: names),
+      'Makan lewat Rp 13rb · +1 lagi',
     );
 
     final evalsMulti = evaluateAllBudgets(
@@ -334,7 +368,7 @@ void main() {
     );
     expect(
       formatBudgetHomeAlert(evaluations: evalsMulti, categoryNames: names),
-      'Makan lewat Rp 13rb · Jajan habis',
+      'Makan lewat Rp 13rb · +2 lagi',
     );
   });
 }

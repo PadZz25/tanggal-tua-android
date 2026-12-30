@@ -119,7 +119,6 @@ Future<void> runNewTransactionEffects({
     existingGoalIds: existingGoalIds,
   );
 
-  final parts = <String>[baseMessage];
   final milestoneReached = milestone.milestoneReached;
   if (milestoneReached != null) {
     final copy = getMilestoneCelebrationCopy(milestoneReached);
@@ -135,18 +134,14 @@ Future<void> runNewTransactionEffects({
         date: today,
       ),
     );
-    parts.add(copy.toastMessage);
   } else {
     // Decision 3a (Opsi A): the next transaction clears a prior celebration.
     mascotCelebration.clear();
-    if (!prevStreak.isLoggedToday && nextStreak.isLoggedToday) {
-      parts.add(getFirstLogTodayCopy(today, nextStreak.currentStreak));
-    }
   }
 
-  if (budgetCrossingMsg != null) {
-    parts.add(budgetCrossingMsg);
-  }
+  final message = budgetCrossingMsg != null
+      ? '$baseMessage\n$budgetCrossingMsg'
+      : baseMessage;
 
   HapticFeedback.lightImpact();
   if (milestoneReached != null) {
@@ -156,7 +151,7 @@ Future<void> runNewTransactionEffects({
   }
 
   toastNotifier.show(
-    message: parts.join(' · '),
+    message: message,
     onUndo: () async {
       await undoTx();
       if (removedMark != null) {
@@ -208,7 +203,6 @@ Future<void> markNoSpendTodayWithEffects({
     lastCelebratedStreak: lastCelebratedStreak,
   );
 
-  final parts = <String>['Tersimpan · Hari ini tanpa pengeluaran'];
   final milestoneReached = milestone.milestoneReached;
   if (milestoneReached != null) {
     final copy = getMilestoneCelebrationCopy(milestoneReached);
@@ -224,10 +218,8 @@ Future<void> markNoSpendTodayWithEffects({
         date: today,
       ),
     );
-    parts.add(copy.toastMessage);
   } else {
     mascotCelebration.clear();
-    parts.add(getFirstLogTodayCopy(today, nextStreak.currentStreak));
   }
 
   HapticFeedback.lightImpact();
@@ -238,7 +230,7 @@ Future<void> markNoSpendTodayWithEffects({
   }
 
   toastNotifier.show(
-    message: parts.join(' · '),
+    message: 'Tersimpan · Hari ini tanpa pengeluaran',
     onUndo: () async {
       await repo.removeDayMark(today);
       if (milestoneReached != null) {

@@ -17,7 +17,9 @@ Penambahan fitur Anggaran per Kategori (`PA-07`): halaman `Anggaran`, sheet tamb
 - Unit & widget test baru: `test/domain/budgets_test.dart`, `test/widgets/budgets_screen_test.dart`, `test/widgets/budgets_integration_test.dart`, serta tambahan paritas SQL di `sql_domain_parity_test.dart`, kartu `Ringkasan` di `summary_screen_test.dart`, dan pengujian toast kombinasi `390 px` skala `1.3x` di `toast_and_mascot_test.dart`.
 
 ### Changed
-- Menambahkan guard route-aware (`ModalRoute.of(context)?.isCurrent`) dan tata letak adaptif bertumpuk pada `AppToastOverlay` (`lib/widgets/app_toast.dart`) agar toast panjang kombinasi catatan pertama/milestone streak + ambang anggaran tetap terbaca utuh tanpa overflow, dengan tombol `Batalkan` minimal `44x44` yang selalu dapat ditekan di layar `390 px` skala teks `1.3x`.
+- Menyederhanakan teks toast simpan menjadi `"Tersimpan · {catatan} {nominal}"` dengan satu baris pendek tambahan saat melewati ambang (`"Anggaran {Kategori} hampir habis"`, `"Anggaran {Kategori} lewat Rp X"`, atau `"Anggaran {Kategori} habis"`), menghapus teks streak harian serta kalimat `"Tidak apa-apa, kita pantau"` dari toast (milestone tetap tampil di bubble maskot `HeroCard` sambil mempertahankan tombol `Batalkan`).
+- Menyederhanakan banner peringatan anggaran di `Beranda` agar menampilkan 1 anggaran paling kritis beserta `"+N lagi"` bila ada anggaran kritis lain.
+- Menambahkan guard route-aware (`ModalRoute.of(context)?.isCurrent`) dan tata letak adaptif bertumpuk pada `AppToastOverlay` (`lib/widgets/app_toast.dart`) agar toast 2 baris tetap terbaca utuh tanpa overflow, dengan tombol `Batalkan` minimal `44x44` yang selalu dapat ditekan di layar `390 px` skala teks `1.3x`.
 - Menambahkan `copyWith`, `==`, dan `hashCode` pada `BudgetRecord` di `lib/domain/models.dart`.
 
 ## [0.5.1] - 2026-12-30

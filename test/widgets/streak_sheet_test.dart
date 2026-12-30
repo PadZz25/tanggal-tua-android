@@ -284,9 +284,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 450));
 
       expect(find.text('3 hari'), findsOneWidget);
+      expect(find.text('Tersimpan · Kopi −10rb'), findsOneWidget);
       expect(
         find.textContaining('Keren! Streak 3 hari berturut-turut.'),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.text('Keren! Streak 3 hari berturut-turut terjaga.'),
@@ -383,6 +384,56 @@ void main() {
       await tester.pumpAndSettle();
       expect(container.read(todayProvider), addDays('2026-11-22', 1));
       expect(container.read(mascotCelebrationProvider), isNull);
+    },
+  );
+
+  testWidgets(
+    '3-day milestone via no_spend keeps toast concise and displays HeroCard bubble',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final db = await _createSeededDb(
+        today: '2026-11-22',
+        priorExpenseDates: ['2026-11-20', '2026-11-21'],
+      );
+      addTearDown(db.close);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            todayProvider.overrideWith(_FixedToday.new),
+          ],
+          child: const TanggalTuaApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('2 hari'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hari ini tidak ada pengeluaran'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Tersimpan · Hari ini tanpa pengeluaran'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Keren! Streak 3 hari berturut-turut terjaga.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<RecehMascot>(
+              find.descendant(
+                of: find.byType(HeroCard),
+                matching: find.byType(RecehMascot),
+              ),
+            )
+            .mood,
+        MascotMood.cheer,
+      );
     },
   );
 }

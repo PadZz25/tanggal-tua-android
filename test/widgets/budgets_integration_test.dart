@@ -13,10 +13,12 @@ import 'package:tanggaltua/data/seed.dart';
 import 'package:tanggaltua/domain/dates.dart';
 import 'package:tanggaltua/domain/models.dart';
 import 'package:tanggaltua/features/budgets/budgets_screen.dart';
+import 'package:tanggaltua/features/home/hero_card.dart';
 import 'package:tanggaltua/features/home/quick_add_bar.dart';
 import 'package:tanggaltua/features/transactions/transaction_sheet.dart';
 import 'package:tanggaltua/theme/app_theme.dart';
 import 'package:tanggaltua/widgets/app_toast.dart';
+import 'package:tanggaltua/widgets/mascot.dart';
 
 class _FixedToday extends TodayNotifier {
   @override
@@ -133,8 +135,25 @@ void main() {
       );
       expect(habisMat.color, AppColors.light.statusHabisBg);
 
+      // Adding second critical budget shows "+1 lagi"
+      await repo.upsertBudget(
+        categoryId: 'cat-jajan',
+        period: BudgetPeriod.week,
+        amount: 50000,
+      );
+      await repo.addTransaction(
+        type: TransactionType.expense,
+        amount: 42000,
+        categoryId: 'cat-jajan',
+        note: 'Kopi',
+        date: '2026-11-22',
+        source: TransactionSource.quick,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Makan lewat Rp 10rb · +1 lagi'), findsOneWidget);
+
       // Tapping banner navigates to BudgetsScreen
-      await tester.tap(find.text('Makan lewat Rp 10rb'));
+      await tester.tap(find.text('Makan lewat Rp 10rb · +1 lagi'));
       await tester.pumpAndSettle();
       expect(find.byType(BudgetsScreen), findsOneWidget);
     },
@@ -186,7 +205,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(
-        find.textContaining('Anggaran Jajan tinggal Rp 2rb.'),
+        find.text('Tersimpan · Kopi susu −18rb\nAnggaran Jajan hampir habis'),
         findsOneWidget,
       );
 
@@ -199,9 +218,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(
-        find.textContaining(
-          'Anggaran Jajan sudah lewat Rp 10rb. Tidak apa-apa, kita pantau.',
-        ),
+        find.text('Tersimpan · Boba −12rb\nAnggaran Jajan lewat Rp 10rb'),
         findsOneWidget,
       );
 
@@ -220,7 +237,7 @@ void main() {
       await tester.tap(find.text('Simpan'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Anggaran Makan tinggal Rp 5rb.'),
+        find.text('Tersimpan · Makan −45rb\nAnggaran Makan hampir habis'),
         findsOneWidget,
       );
 
@@ -311,15 +328,27 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(
-        find.textContaining('Keren! Streak 3 hari berturut-turut.'),
+        find.text('Tersimpan · Makan siang −25rb\nAnggaran Makan lewat Rp 15rb'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Keren! Streak 3 hari berturut-turut.'), findsNothing);
+      expect(find.textContaining('Tidak apa-apa, kita pantau'), findsNothing);
+      expect(
+        find.text('Keren! Streak 3 hari berturut-turut terjaga.'),
         findsOneWidget,
       );
       expect(
-        find.textContaining(
-          'Anggaran Makan sudah lewat Rp 15rb. Tidak apa-apa, kita pantau.',
-        ),
-        findsOneWidget,
+        tester
+            .widget<RecehMascot>(
+              find.descendant(
+                of: find.byType(HeroCard),
+                matching: find.byType(RecehMascot),
+              ),
+            )
+            .mood,
+        MascotMood.cheer,
       );
+      expect(find.text('Makan lewat Rp 15rb'), findsOneWidget);
 
       final toastRect = tester.getRect(find.byType(AppToastOverlay));
       final quickAddRect = tester.getRect(find.byType(QuickAddBar));
@@ -343,6 +372,10 @@ void main() {
       expect(
         (await repo.getSettings()).lastCelebratedStreak,
         0,
+      );
+      expect(
+        find.text('Keren! Streak 3 hari berturut-turut terjaga.'),
+        findsNothing,
       );
     },
   );

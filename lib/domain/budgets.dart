@@ -196,12 +196,12 @@ String formatBudgetCrossingToast({
   required int remaining,
 }) {
   if (crossing == BudgetCrossing.hampir) {
-    return 'Anggaran $categoryName tinggal ${formatHeroShort(math.max(0, remaining))}.';
+    return 'Anggaran $categoryName hampir habis';
   }
   if (remaining < 0) {
-    return 'Anggaran $categoryName sudah lewat ${formatHeroShort(remaining.abs())}. Tidak apa-apa, kita pantau.';
+    return 'Anggaran $categoryName lewat ${formatHeroShort(remaining.abs())}';
   }
-  return 'Anggaran $categoryName sudah habis. Tidak apa-apa, kita pantau.';
+  return 'Anggaran $categoryName habis';
 }
 
 String? evaluateBudgetCrossingForNewTx({
@@ -259,20 +259,18 @@ String? formatBudgetHomeAlert({
         (e) =>
             e.status == BudgetStatus.hampir || e.status == BudgetStatus.habis,
       )
-      .take(2)
       .toList();
   if (alerts.isEmpty) return null;
 
-  return alerts
-      .map((e) {
-        final catName = categoryNames[e.budget.categoryId] ?? 'Kategori';
-        if (e.status == BudgetStatus.hampir) {
-          return '$catName hampir habis';
-        }
-        if (e.remaining < 0) {
-          return '$catName lewat ${formatHeroShort(e.remaining.abs())}';
-        }
-        return '$catName habis';
-      })
-      .join(' · ');
+  final top = alerts.first;
+  final catName = categoryNames[top.budget.categoryId] ?? 'Kategori';
+  final primary = switch (top.status) {
+    BudgetStatus.hampir => '$catName hampir habis',
+    BudgetStatus.habis when top.remaining < 0 =>
+      '$catName lewat ${formatHeroShort(top.remaining.abs())}',
+    BudgetStatus.habis => '$catName habis',
+    BudgetStatus.aman => catName,
+  };
+  if (alerts.length == 1) return primary;
+  return '$primary · +${alerts.length - 1} lagi';
 }

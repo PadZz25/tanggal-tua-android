@@ -308,7 +308,7 @@ void main() {
   });
 
   testWidgets(
-    'combined first-log and milestone + budget crossing toasts stay readable and compact at 390px 1.3x',
+    'concise 2-line toast with budget alert stays readable and compact at 390px 1.0x and 1.3x',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -364,7 +364,7 @@ void main() {
         lessThanOrEqualTo(72),
       );
 
-      // Re-pump at 1.3x text scale for combined streak + budget crossing toasts
+      // Re-pump at 1.3x text scale for concise 2-line toast + budget crossing
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -379,24 +379,23 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Combined first-log + budget crossing (1.3x)
       var undoCount = 0;
-      const firstLogMsg =
-          'Tersimpan · Ayam geprek ekstra pedas −30rb · Tercatat! Hari ke-2 berturut-turut. · Anggaran Makan sudah lewat Rp 15rb. Tidak apa-apa, kita pantau.';
+      const regularMsg =
+          'Tersimpan · Makan siang −25rb\nAnggaran Makan lewat Rp 13rb';
       container.read(toastProvider.notifier).show(
-        message: firstLogMsg,
+        message: regularMsg,
         onUndo: () => undoCount++,
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
-      expect(find.text(firstLogMsg), findsOneWidget);
-      final firstRect = tester.getRect(find.byType(AppToastOverlay));
+      expect(find.text(regularMsg), findsOneWidget);
+      final rect1 = tester.getRect(find.byType(AppToastOverlay));
       final quickAddRect = tester.getRect(find.byType(QuickAddBar));
       final undoRect1 = tester.getRect(
         find.widgetWithText(TextButton, 'Batalkan'),
       );
-      expect(firstRect.height, lessThanOrEqualTo(220));
-      expect(firstRect.bottom, lessThanOrEqualTo(quickAddRect.top));
+      expect(rect1.height, lessThanOrEqualTo(180));
+      expect(rect1.bottom, lessThanOrEqualTo(quickAddRect.top));
       expect(undoRect1.width, greaterThanOrEqualTo(44));
       expect(undoRect1.height, greaterThanOrEqualTo(44));
       expect(undoRect1.right, lessThanOrEqualTo(390));
@@ -404,22 +403,22 @@ void main() {
       await tester.pump();
       expect(undoCount, 1);
 
-      // Combined milestone + budget crossing (1.3x)
-      const milestoneMsg =
-          'Tersimpan · Makan malam −45rb · Keren! Streak 7 hari berturut-turut. · Anggaran Makan sudah lewat Rp 15rb. Tidak apa-apa, kita pantau.';
+      // Long note + budget crossing at 1.3x stays readable without clipping
+      const longMsg =
+          'Tersimpan · Ayam geprek ekstra pedas −30rb\nAnggaran Makan lewat Rp 15rb';
       container.read(toastProvider.notifier).show(
-        message: milestoneMsg,
+        message: longMsg,
         onUndo: () => undoCount++,
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
-      expect(find.text(milestoneMsg), findsOneWidget);
-      final mileRect = tester.getRect(find.byType(AppToastOverlay));
+      expect(find.text(longMsg), findsOneWidget);
+      final rect2 = tester.getRect(find.byType(AppToastOverlay));
       final undoRect2 = tester.getRect(
         find.widgetWithText(TextButton, 'Batalkan'),
       );
-      expect(mileRect.height, lessThanOrEqualTo(220));
-      expect(mileRect.bottom, lessThanOrEqualTo(quickAddRect.top));
+      expect(rect2.height, lessThanOrEqualTo(220));
+      expect(rect2.bottom, lessThanOrEqualTo(quickAddRect.top));
       expect(undoRect2.height, greaterThanOrEqualTo(44));
       await tester.tap(find.text('Batalkan'));
       await tester.pump();
