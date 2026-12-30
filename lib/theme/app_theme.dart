@@ -27,6 +27,9 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.warm,
     required this.warmInk,
     required this.warmGradientEnd,
+    required this.statusHampir,
+    required this.statusHampirBg,
+    required this.statusHabisBg,
     required this.heroBg,
     required this.heroGradientStart,
     required this.heroGradientEnd,
@@ -36,6 +39,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.heroTrack,
     required this.heroChip,
     required this.tones,
+    required this.chartColors,
   });
 
   final Color bg;
@@ -54,6 +58,9 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color warm;
   final Color warmInk;
   final Color warmGradientEnd;
+  final Color statusHampir;
+  final Color statusHampirBg;
+  final Color statusHabisBg;
   final Color heroBg;
   final Color heroGradientStart;
   final Color heroGradientEnd;
@@ -63,9 +70,32 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color heroTrack;
   final Color heroChip;
   final Map<String, CategoryToneColors> tones;
+  final List<Color> chartColors;
+
+  static const _fixedChartIndex = <String, int>{
+    'cat-makan': 0,
+    'cat-jajan': 1,
+    'cat-transport': 2,
+    'cat-kosan': 3,
+    'cat-paketan': 4,
+    'cat-kuliah': 5,
+    'cat-belanja': 6,
+    'cat-hiburan': 7,
+    'cat-lainnya-expense': 8,
+  };
 
   CategoryToneColors toneFor(String name) =>
       tones[name] ?? tones['lainnya']!;
+
+  Color chartColorForCategory(String categoryId) {
+    final fixed = _fixedChartIndex[categoryId];
+    if (fixed != null) return chartColors[fixed];
+    var hash = 0;
+    for (var i = 0; i < categoryId.length; i++) {
+      hash = ((hash * 31) + categoryId.codeUnitAt(i)) & 0xffffffff;
+    }
+    return chartColors[hash % chartColors.length];
+  }
 
   static const light = AppColors(
     bg: Color(0xFFFAF5EC),
@@ -84,6 +114,9 @@ class AppColors extends ThemeExtension<AppColors> {
     warm: Color(0xFF9E3F27),
     warmInk: Color(0xFF9E3F27),
     warmGradientEnd: Color(0xFF9E3F27),
+    statusHampir: Color(0xFF8A5200),
+    statusHampirBg: Color(0xFFFEF0CC),
+    statusHabisBg: Color(0xFFFDEAE4),
     heroBg: Color(0xFF2B3A8C),
     heroGradientStart: Color(0xFF2B3A8C),
     heroGradientEnd: Color(0xFF2B3A8C),
@@ -103,6 +136,17 @@ class AppColors extends ThemeExtension<AppColors> {
       'hiburan': CategoryToneColors(bg: Color(0xFFFBE3EE), ink: Color(0xFF8A2A5B)),
       'lainnya': CategoryToneColors(bg: Color(0xFFECE6DC), ink: Color(0xFF5B5146)),
     },
+    chartColors: [
+      Color(0xFF2B3A8C),
+      Color(0xFFB4690E),
+      Color(0xFF1D5C3A),
+      Color(0xFFC24E32),
+      Color(0xFF52328C),
+      Color(0xFF0F7A8A),
+      Color(0xFF7E263D),
+      Color(0xFF6E7216),
+      Color(0xFF4A4540),
+    ],
   );
 
   static const dark = AppColors(
@@ -122,6 +166,9 @@ class AppColors extends ThemeExtension<AppColors> {
     warm: Color(0xFF9E3F27),
     warmInk: Color(0xFFF29B82),
     warmGradientEnd: Color(0xFF7B2E1B),
+    statusHampir: Color(0xFFF5C04D),
+    statusHampirBg: Color(0xFF3B2A12),
+    statusHabisBg: Color(0xFF3D1F18),
     heroBg: Color(0xFF282A3B),
     heroGradientStart: Color(0xFF283264),
     heroGradientEnd: Color(0xFF1B1E33),
@@ -141,6 +188,17 @@ class AppColors extends ThemeExtension<AppColors> {
       'hiburan': CategoryToneColors(bg: Color(0xFF3D1D2E), ink: Color(0xFFF7A8D0)),
       'lainnya': CategoryToneColors(bg: Color(0xFF2E2923), ink: Color(0xFFD4C8B8)),
     },
+    chartColors: [
+      Color(0xFFA9B4FF),
+      Color(0xFFD98E2B),
+      Color(0xFF7CE0A3),
+      Color(0xFFE07052),
+      Color(0xFFCEB5FF),
+      Color(0xFF4AB2C4),
+      Color(0xFFFFA3BA),
+      Color(0xFFA69B2E),
+      Color(0xFFCBC0B2),
+    ],
   );
 
   @override
@@ -161,6 +219,9 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? warm,
     Color? warmInk,
     Color? warmGradientEnd,
+    Color? statusHampir,
+    Color? statusHampirBg,
+    Color? statusHabisBg,
     Color? heroBg,
     Color? heroGradientStart,
     Color? heroGradientEnd,
@@ -170,6 +231,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? heroTrack,
     Color? heroChip,
     Map<String, CategoryToneColors>? tones,
+    List<Color>? chartColors,
   }) {
     return AppColors(
       bg: bg ?? this.bg,
@@ -188,6 +250,9 @@ class AppColors extends ThemeExtension<AppColors> {
       warm: warm ?? this.warm,
       warmInk: warmInk ?? this.warmInk,
       warmGradientEnd: warmGradientEnd ?? this.warmGradientEnd,
+      statusHampir: statusHampir ?? this.statusHampir,
+      statusHampirBg: statusHampirBg ?? this.statusHampirBg,
+      statusHabisBg: statusHabisBg ?? this.statusHabisBg,
       heroBg: heroBg ?? this.heroBg,
       heroGradientStart: heroGradientStart ?? this.heroGradientStart,
       heroGradientEnd: heroGradientEnd ?? this.heroGradientEnd,
@@ -197,6 +262,7 @@ class AppColors extends ThemeExtension<AppColors> {
       heroTrack: heroTrack ?? this.heroTrack,
       heroChip: heroChip ?? this.heroChip,
       tones: tones ?? this.tones,
+      chartColors: chartColors ?? this.chartColors,
     );
   }
 
@@ -220,6 +286,9 @@ class AppColors extends ThemeExtension<AppColors> {
       warm: Color.lerp(warm, other.warm, t)!,
       warmInk: Color.lerp(warmInk, other.warmInk, t)!,
       warmGradientEnd: Color.lerp(warmGradientEnd, other.warmGradientEnd, t)!,
+      statusHampir: Color.lerp(statusHampir, other.statusHampir, t)!,
+      statusHampirBg: Color.lerp(statusHampirBg, other.statusHampirBg, t)!,
+      statusHabisBg: Color.lerp(statusHabisBg, other.statusHabisBg, t)!,
       heroBg: Color.lerp(heroBg, other.heroBg, t)!,
       heroGradientStart: Color.lerp(
         heroGradientStart,
@@ -233,6 +302,7 @@ class AppColors extends ThemeExtension<AppColors> {
       heroTrack: Color.lerp(heroTrack, other.heroTrack, t)!,
       heroChip: Color.lerp(heroChip, other.heroChip, t)!,
       tones: t < 0.5 ? tones : other.tones,
+      chartColors: t < 0.5 ? chartColors : other.chartColors,
     );
   }
 }
