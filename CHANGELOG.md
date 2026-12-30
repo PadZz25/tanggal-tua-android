@@ -4,6 +4,25 @@ All notable changes to Tanggal Tua Android are documented in this file.
 
 The format follows Keep a Changelog, and this project uses Semantic Versioning (`versionName+versionCode`).
 
+## [0.5.1] - 2026-12-30
+
+Maskot Receh dibuat lebih ekspresif (jahil tapi ramah) tanpa menambah package baru atau animasi loop terus-menerus, serta perbaikan aksesibilitas `Semantics` pada pil streak di header Beranda. Tidak ada perubahan skema database (`schemaVersion: 2`) maupun format cadangan JSON.
+
+### Added
+- Reaksi ekspresif one-shot di `RecehMascot`: angguk senang saat menyimpan transaksi (`saveNod`, `380 ms`), loncat kecil dengan kedip `wink` saat bubble maskot diketuk (`tapHop`, `360 ms`), serta loncat dengan 5 koin mini beterbangan saat mencapai milestone streak (`milestoneBurst`, `650 ms`, digambar langsung di `Canvas` tanpa `Opacity` widget atau `saveLayer`).
+- Perilaku diam ringan di `HeroCard` (`enableIdleBehavior: true`): berkedip ganti pose (`150 ms`, 2 frame) dan melirik dengan transisi pendek ter-eased (`120 ms` ke samping, tahan `480 ms`, `120 ms` kembali) lewat one-shot `Timer` berkala `5,2-7,2` detik. Otomatis berhenti saat tab tidak aktif (`TickerMode`), aplikasi ke background (`AppLifecycleState`), atau `disableAnimations` aktif.
+- Ekspresi wajah ramah tanpa menyalahkan untuk kondisi `tanggalTua` (alis cemas tipis + tetes keringat biru muda + mulut datar bergelombang), `over` (mata melebar berkilau + tetes keringat + mulut `'o'`), dan `broke` (alis landai lemas empatik + pipi lembut + `z z` mungil).
+- Interaksi ketuk di seluruh bubble maskot `HeroCard` (menampilkan kalimat jahil ramah bervariasi tanpa pengulangan beruntun, gugur saat state/tanggal berubah, dan memutar ulang `milestoneBurst` sambil tetap `cheer` selama perayaan aktif).
+- Unit & widget test baru: `test/domain/copy_test.dart`, pengujian seluruh reaksi/idle/`disableAnimations` di `toast_and_mascot_test.dart`, pengujian ketuk bubble di `hero_card_test.dart`, dan pengujian `Semantics` pil streak di `streak_sheet_test.dart`.
+
+### Changed
+- Memperbarui kalimat status Hero dan menambahkan variasi kalimat ketuk ramah tanpa em dash (`lib/domain/copy.dart`).
+- Memisahkan event reaksi maskot lewat `MascotReactionEvent` (`saveNod`, `tapHop`, `milestoneBurst`) di `mascotReactionTickProvider`.
+- Menonaktifkan ripple `InkWell` pada bubble maskot ketika `disableAnimations` aktif.
+
+### Fixed
+- Menambahkan `container: true` pada `Semantics` di `_StreakPill` (`home_screen.dart`) agar TalkBack dan `uiautomator` memisahkan tombol `Streak mencatat N hari` dari judul `Tanggal Tua`.
+
 ## [0.5.0] - 2026-12-30
 
 Penambahan fitur Streak Mencatat (`PA-06`), ekspresi maskot `cheer` dan `wink` (`PA-37`), efek perayaan milestone pasca-simpan, serta perapian struktur painter `RecehMascot` agar mudah diperluas di `0.5.1`. Tidak ada perubahan skema database (`schemaVersion: 2`) maupun format cadangan JSON.
