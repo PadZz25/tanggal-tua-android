@@ -267,12 +267,16 @@ void main() {
           ),
         );
 
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(_modalHost(db, existing: orphanTx));
     await tester.tap(find.text('Buka Sheet'));
     await tester.pumpAndSettle();
 
     expect(find.text('Ubah Transaksi'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, '60rb');
+    await tester.ensureVisible(find.text('Simpan'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
 

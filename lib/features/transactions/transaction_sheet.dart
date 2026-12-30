@@ -470,15 +470,21 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
               ),
             ],
             const SizedBox(height: 20),
-            Row(
+            Wrap(
+              alignment: existing != null
+                  ? WrapAlignment.spaceBetween
+                  : WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 if (existing != null)
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       foregroundColor: colors.warmInk,
                       side: BorderSide(color: colors.warmInk),
-                      minimumSize: const Size(48, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      minimumSize: const Size(44, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20),
                       ),
@@ -487,29 +493,33 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
                     icon: const Icon(Icons.delete_outline_rounded, size: 17),
                     label: const Text('Hapus'),
                   ),
-                const Spacer(),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(44, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      ),
+                      onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                      child: const Text('Batal'),
                     ),
-                  ),
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                  child: const Text('Batal'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(44, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      ),
+                      onPressed: _saving ? null : () => _save(selectable),
+                      child: Text(_saving ? 'Menyimpan...' : 'Simpan'),
                     ),
-                  ),
-                  onPressed: _saving ? null : () => _save(selectable),
-                  child: Text(_saving ? 'Menyimpan...' : 'Simpan'),
+                  ],
                 ),
               ],
             ),
