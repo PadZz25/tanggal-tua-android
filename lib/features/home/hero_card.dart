@@ -42,20 +42,22 @@ class HeroAmountText extends StatelessWidget {
     super.key,
     required this.value,
     required this.color,
+    this.fontSize = 52,
   });
 
   final String value;
   final Color color;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
     final baseStyle = TextStyle(
       fontFamily: 'PlusJakartaSans',
-      fontSize: 52,
+      fontSize: fontSize,
       fontWeight: FontWeight.w800,
       color: color,
       height: 1.08,
-      letterSpacing: -2.0,
+      letterSpacing: fontSize >= 52 ? -2.0 : -1.5,
     );
 
     final commaIndex = value.indexOf(',');

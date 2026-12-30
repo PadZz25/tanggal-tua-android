@@ -31,19 +31,30 @@ void main() {
     await tester.pumpAndSettle();
 
     // Onboarding step 1: saldo awal
-    expect(find.text('Berapa uangmu sekarang?'), findsOneWidget);
+    expect(
+      find.text('Uang yang kamu pegang sekarang berapa?'),
+      findsOneWidget,
+    );
     await tester.enterText(find.byType(TextField), '845rb');
     await tester.tap(find.text('Lanjut'));
     await tester.pumpAndSettle();
 
     // Onboarding step 2: kiriman berikutnya
-    expect(find.text('Kapan kiriman berikutnya?'), findsOneWidget);
+    expect(
+      find.text('Kiriman atau gajian berikutnya tanggal berapa?'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Lanjut'));
     await tester.pumpAndSettle();
 
-    // Onboarding step 3: pilih tampilan
-    expect(find.text('Pilih tampilan'), findsOneWidget);
-    await tester.tap(find.text('Mulai catat'));
+    // Onboarding step 3: pilih tema
+    expect(find.text('Pilih tema tampilan'), findsOneWidget);
+    await tester.tap(find.text('Lihat jatah harianku'));
+    await tester.pumpAndSettle();
+
+    // Onboarding step 4: pratinjau jatah
+    expect(find.text('Siap dimulai!'), findsOneWidget);
+    await tester.tap(find.text('Mulai'));
     await tester.pumpAndSettle();
 
     // Beranda shows hero and "Sisa uang"
@@ -119,7 +130,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lanjut'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mulai catat'));
+    await tester.tap(find.text('Lihat jatah harianku'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mulai'));
     await tester.pumpAndSettle();
 
     await tester.enterText(
