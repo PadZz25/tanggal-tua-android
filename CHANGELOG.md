@@ -4,6 +4,24 @@ All notable changes to Tanggal Tua Android are documented in this file.
 
 The format follows Keep a Changelog, and this project uses Semantic Versioning (`versionName+versionCode`).
 
+## [0.7.0] - 2026-12-30
+
+Penambahan fitur Target Tabungan (`PA-08`, `PA-09`, dan penyelarasan `PA-10`): halaman daftar `Target tabungan` (batas 3 target aktif + bagian `Selesai` + toggle arsip), halaman `Detail Target` dengan 2 tombol utama (`Sisihkan`, `Tarik`) dan menu titik tiga untuk aksi sekunder, info status dan saran setoran ringkas yang dapat diperluas, baris target aktif di `Beranda`, kartu `Target tabungan` di `Ringkasan`, serta toast `"Atur lewat halaman Target"` dengan tombol `"Buka"`. Tidak ada perubahan skema database (`schemaVersion: 2`), format cadangan JSON/CSV (`schemaVersion: 2`), maupun package eksternal.
+
+### Added
+- Logika domain murni `lib/domain/goals.dart` dan perluasan `lib/domain/savings.dart`: `computeGoalSaved`, `validateGoalDeposit`, `validateGoalWithdraw`, `canDeleteGoalTransaction`, `computeGoalMetrics` (status jalur `Lebih cepat`/`Di jalur`/`Sedikit tertinggal`, saran mingguan/bulanan dibulatkan ke atas kelipatan `Rp 1.000`, penanda `Agak berat` berbasis integer exact), `previewGoalDepositAllowance`, `detectGoalMilestone` (`25%`/`50%`/`75%`/`100%`), `computeHighestMilestoneReached`, `validateGoalInput`, `sortActiveGoals`, dan `pickPrimaryActiveGoal`, serta `copyWith`, `==`, dan `hashCode` pada `GoalRecord`.
+- CRUD target tabungan atomik di `TanggalTuaRepository` (`watchAllGoals`, `watchGoalTransactions`, `createGoal` dengan batas 3 aktif, `updateGoal` yang menghitung ulang `lastMilestone`, `depositToGoal` tanpa menghapus penanda `no_spend` hari ini, `withdrawFromGoal`, `deleteGoalTransaction`, `completeGoalWithPurchase`, `hideCompletedGoal`, `archiveGoal` dengan pengembalian saldo otomatis, `deleteGoalPermanently` yang menolak status `completed`, dan `restoreDeletedGoalSnapshot` untuk undo), serta provider `goalsProvider`, `goalTransactionsProvider` (0 query saat belum ada target), `goalMetricsMapProvider`, dan `primaryActiveGoalProvider`.
+- Layar `GoalsScreen` (`lib/features/goals/goals_screen.dart`), `GoalDetailScreen` (`lib/features/goals/goal_detail_screen.dart`), dan sheet aksi `lib/features/goals/goal_sheets.dart`: buat/ubah target, setor dengan pratinjau jatah harian, tarik dengan chip `Tarik semua`, konfirmasi 1 langkah `Pakai untuk beli`, arsipkan, hapus permanen, dan hapus riwayat setoran/penarikan ber-undo.
+- Baris target aktif utama di bawah `Hari ini` pada `Beranda` dan kartu ringkas `Target tabungan` di bawah `Anggaran` pada `Ringkasan` (tetap tampil walau periode ringkasan kosong).
+- Unit & widget test baru: `test/domain/goals_test.dart`, `test/widgets/goals_screen_test.dart`, `test/widgets/goal_detail_screen_test.dart`, `test/widgets/goals_integration_test.dart`, serta tambahan pengujian di `savings_test.dart`, `sql_domain_parity_test.dart`, `summary_screen_test.dart`, `history_screen_test.dart`, dan `transaction_sheet_test.dart`.
+
+### Changed
+- Perbedaan yang disengaja dari web `1.1.0`: di `Detail Target`, hanya `Sisihkan` dan `Tarik` yang tampil sebagai tombol utama, sementara `Pakai untuk beli`, `Ubah`, `Arsipkan`, dan `Hapus` dipindahkan ke menu titik tiga (`Menu target`).
+- Strip status jalur dan kartu `Saran setoran` dibatasi maksimal 2 baris saat ringkas, dan rincian penuh (`Acuan hari ini`, estimasi mingguan/bulanan/harian, peringatan beban) baru muncul saat diketuk.
+- Konfirmasi `Hapus permanen` menampilkan jumlah riwayat setoran/penarikan yang ikut terhapus beserta dampak pasti ke saldo utama, ditambah saran `Arsipkan` untuk target aktif.
+- Menyederhanakan pesan transaksi tabungan terkunci (`PA-10`) menjadi `"Atur lewat halaman Target"` dengan tombol `"Buka"` yang membuka `GoalDetailScreen` terkait (tetap fail-closed tanpa `"Buka"` saat daftar target masih dimuat atau gagal dimuat).
+- Toast `Sisihkan` yang menembus milestone tampil 2 baris (`"Disisihkan Rp X ke {Nama}\nTarget capai {M}%"`) sekaligus memicu bubble `cheer` dan `milestoneBurst` di maskot Beranda.
+
 ## [0.6.0] - 2026-12-30
 
 Penambahan fitur Anggaran per Kategori (`PA-07`): halaman `Anggaran`, sheet tambah/ubah/hapus ber-undo, kartu ringkas 3 teratas di `Ringkasan`, banner peringatan di `Beranda`, toast ambang `80%`/`100%` saat mencatat transaksi baru, serta tata letak toast adaptif untuk pesan kombinasi panjang di layar `390 px` skala teks `1.3x`. Tidak ada perubahan skema database (`schemaVersion: 2`), format cadangan JSON/CSV (`schemaVersion: 2`), maupun package eksternal.
