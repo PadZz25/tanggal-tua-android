@@ -1,5 +1,9 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/providers.dart';
 import '../../domain/copy.dart';
 import '../../domain/dates.dart';
 import '../../domain/models.dart';
@@ -328,7 +332,13 @@ class HeroCard extends StatelessWidget {
           else
             _AllowanceBody(state: state),
           const SizedBox(height: 12),
-          _MascotBubble(mood: displayMood, text: mascotCopy),
+          _MascotBubble(
+            homeState: state.state,
+            mood: displayMood,
+            text: mascotCopy,
+            isCelebrating: showCelebration,
+            today: today,
+          ),
         ],
       ),
     );
@@ -634,37 +644,155 @@ class _BalanceLine extends StatelessWidget {
   }
 }
 
-class _MascotBubble extends StatelessWidget {
-  const _MascotBubble({required this.mood, required this.text});
+class _MascotBubble extends StatefulWidget {
+  const _MascotBubble({
+    required this.homeState,
+    required this.mood,
+    required this.text,
+    required this.isCelebrating,
+    required this.today,
+  });
 
+  final HomeStateKind homeState;
   final MascotMood mood;
   final String text;
+  final bool isCelebrating;
+  final String today;
+
+  @override
+  State<_MascotBubble> createState() => _MascotBubbleState();
+}
+
+class _MascotBubbleState extends State<_MascotBubble> {
+  Timer? _winkTimer;
+  Timer? _copyTimer;
+  String? _tapMessage;
+  bool _showingWink = false;
+  int _tapCount = 0;
+  MascotReactionEvent _localReaction = const MascotReactionEvent();
+
+  void _clearTapFeedback({bool notify = true}) {
+    _winkTimer?.cancel();
+    _winkTimer = null;
+    _copyTimer?.cancel();
+    _copyTimer = null;
+    if (_tapMessage != null || _showingWink) {
+      if (notify && mounted) {
+        setState(() {
+          _tapMessage = null;
+          _showingWink = false;
+        });
+      } else {
+        _tapMessage = null;
+        _showingWink = false;
+      }
+    }
+  }
+
+  void _handleTap() {
+    HapticFeedback.selectionClick();
+    final nextText = getMascotTapCopy(
+      state: widget.homeState,
+      tapIndex: _tapCount,
+      isCelebrating: widget.isCelebrating,
+    );
+    _tapCount += 1;
+
+    _winkTimer?.cancel();
+    _copyTimer?.cancel();
+
+    // Decision 3 (Opsi A): tapping during milestone celebration replays burst and keeps cheer.
+    final reactionKind = widget.isCelebrating
+        ? MascotReactionKind.milestoneBurst
+        : MascotReactionKind.tapHop;
+
+    setState(() {
+      _tapMessage = nextText;
+      _showingWink = !widget.isCelebrating;
+      _localReaction = MascotReactionEvent(
+        tick: _localReaction.tick + 1,
+        kind: reactionKind,
+      );
+    });
+
+    if (!widget.isCelebrating) {
+      _winkTimer = Timer(const Duration(milliseconds: 1200), () {
+        _winkTimer = null;
+        if (mounted) setState(() => _showingWink = false);
+      });
+    }
+
+    _copyTimer = Timer(const Duration(milliseconds: 4500), () {
+      _copyTimer = null;
+      if (mounted) setState(() => _tapMessage = null);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _MascotBubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.homeState != widget.homeState ||
+        oldWidget.today != widget.today ||
+        oldWidget.isCelebrating != widget.isCelebrating) {
+      _clearTapFeedback(notify: false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _winkTimer?.cancel();
+    _copyTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
+    final activeMood = _showingWink ? MascotMood.wink : widget.mood;
+    final activeText = _tapMessage ?? widget.text;
+    final radius = BorderRadius.circular(18);
+
+    // Decision 2 (Opsi A): entire mascot bubble is tappable for thumb comfort.
+    return Semantics(
+      container: true,
+      button: true,
+      hint: 'Ketuk untuk menyapa maskot Receh',
+      child: Material(
         color: colors.heroChip,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          RecehMascot(mood: mood, size: 40, reactToSaves: true),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: colors.heroInk,
-                height: 1.3,
-              ),
+        borderRadius: radius,
+        child: InkWell(
+          borderRadius: radius,
+          splashFactory: MediaQuery.disableAnimationsOf(context)
+              ? NoSplash.splashFactory
+              : null,
+          onTap: _handleTap,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                RecehMascot(
+                  mood: activeMood,
+                  size: 40,
+                  reactToSaves: true,
+                  enableIdleBehavior: true,
+                  localReactionEvent: _localReaction,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    activeText,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: colors.heroInk,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

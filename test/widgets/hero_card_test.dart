@@ -455,4 +455,156 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'tapping mascot bubble cycles copy, shows wink briefly, clears on state change, keeps cheer on celebration',
+    (tester) async {
+      final normalState = getHomeState(
+        today: today,
+        nextPayday: nextPayday,
+        currentBalance: 764000,
+        spentToday: 35000,
+        tanggalTuaThreshold: 30000,
+      );
+      final overState = getHomeState(
+        today: today,
+        nextPayday: nextPayday,
+        currentBalance: 100000,
+        spentToday: 50000,
+        tanggalTuaThreshold: 30000,
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          HeroCard(
+            state: normalState,
+            nextPayday: nextPayday,
+            today: today,
+            onRecordIncome: () {},
+            onEditPayday: () {},
+          ),
+        ),
+      );
+
+      final normalCopy = getMascotCopy(
+        state: HomeStateKind.normal,
+        today: today,
+        remainingToday: normalState.remainingToday,
+      );
+      expect(find.text(normalCopy), findsOneWidget);
+
+      // Tap 1 -> wink + tap copy 0
+      await tester.tap(find.text(normalCopy));
+      await tester.pump();
+      expect(
+        tester.widget<RecehMascot>(find.byType(RecehMascot)).mood,
+        MascotMood.wink,
+      );
+      expect(find.text(mascotTapMessages[HomeStateKind.normal]![0]), findsOneWidget);
+
+      // Tap 2 -> tap copy 1 (no immediate repeat)
+      await tester.tap(find.text(mascotTapMessages[HomeStateKind.normal]![0]));
+      await tester.pump();
+      expect(find.text(mascotTapMessages[HomeStateKind.normal]![1]), findsOneWidget);
+
+      // After 1.3s wink reverts to smile while copy stays
+      await tester.pump(const Duration(milliseconds: 1300));
+      expect(
+        tester.widget<RecehMascot>(find.byType(RecehMascot)).mood,
+        MascotMood.smile,
+      );
+      expect(find.text(mascotTapMessages[HomeStateKind.normal]![1]), findsOneWidget);
+
+      // After 3.4s more (4.7s total) copy reverts to normal
+      await tester.pump(const Duration(milliseconds: 3400));
+      expect(find.text(normalCopy), findsOneWidget);
+
+      // State change clears active tap message immediately
+      await tester.tap(find.text(normalCopy));
+      await tester.pump();
+      expect(find.text(mascotTapMessages[HomeStateKind.normal]![2]), findsOneWidget);
+      await tester.pumpWidget(
+        _wrap(
+          HeroCard(
+            state: overState,
+            nextPayday: nextPayday,
+            today: today,
+            onRecordIncome: () {},
+            onEditPayday: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text(mascotTapMessages[HomeStateKind.normal]![2]), findsNothing);
+      expect(
+        tester.widget<RecehMascot>(find.byType(RecehMascot)).mood,
+        overState.mood,
+      );
+
+      // Celebration tap keeps cheer mood and uses cheer copy (Decision 3 Opsi A)
+      const celebration = MascotCelebration(
+        mood: MascotMood.cheer,
+        message: 'Keren! Streak 3 hari berturut-turut terjaga.',
+        date: today,
+      );
+      await tester.pumpWidget(
+        _wrap(
+          HeroCard(
+            state: normalState,
+            celebration: celebration,
+            nextPayday: nextPayday,
+            today: today,
+            onRecordIncome: () {},
+            onEditPayday: () {},
+          ),
+        ),
+      );
+      await tester.tap(find.text(celebration.message));
+      await tester.pump();
+      expect(
+        tester.widget<RecehMascot>(find.byType(RecehMascot)).mood,
+        MascotMood.cheer,
+      );
+      expect(find.text(mascotCheerTapMessages[1]), findsOneWidget);
+    },
+  );
+
+  testWidgets('tapping mascot bubble still updates copy and wink with disableAnimations', (
+    tester,
+  ) async {
+    final normalState = getHomeState(
+      today: today,
+      nextPayday: nextPayday,
+      currentBalance: 764000,
+      spentToday: 35000,
+      tanggalTuaThreshold: 30000,
+    );
+    final normalCopy = getMascotCopy(
+      state: HomeStateKind.normal,
+      today: today,
+      remainingToday: normalState.remainingToday,
+    );
+
+    await tester.pumpWidget(
+      _wrap(
+        HeroCard(
+          state: normalState,
+          nextPayday: nextPayday,
+          today: today,
+          onRecordIncome: () {},
+          onEditPayday: () {},
+        ),
+        disableAnimations: true,
+      ),
+    );
+
+    await tester.tap(find.text(normalCopy));
+    await tester.pump();
+    expect(
+      tester.widget<RecehMascot>(find.byType(RecehMascot)).mood,
+      MascotMood.wink,
+    );
+    expect(find.text(mascotTapMessages[HomeStateKind.normal]![0]), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
 }

@@ -118,6 +118,7 @@ class _StreakPill extends ConsumerWidget {
       streakProvider.select((s) => s.currentStreak),
     );
     return Semantics(
+      container: true,
       button: true,
       label: 'Streak mencatat $currentStreak hari',
       excludeSemantics: true,

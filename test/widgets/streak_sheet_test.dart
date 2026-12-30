@@ -95,6 +95,35 @@ void main() {
     },
   );
 
+  testWidgets('streak pill exposes standalone semantics node separate from app title', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    try {
+      final db = await _createSeededDb();
+      addTearDown(db.close);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            todayProvider.overrideWith(_FixedToday.new),
+          ],
+          child: const TanggalTuaApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final pillFinder = find.bySemanticsLabel('Streak mencatat 0 hari');
+      expect(pillFinder, findsOneWidget);
+      final node = tester.getSemantics(pillFinder);
+      expect(node.label, 'Streak mencatat 0 hari');
+      expect(node.label, isNot(contains('Tanggal Tua')));
+    } finally {
+      handle.dispose();
+    }
+  });
+
   testWidgets(
     'StreakSheet orders Catat transaksi primary above secondary no_spend and opens TransactionSheet',
     (tester) async {
