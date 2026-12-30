@@ -4,9 +4,11 @@ import 'package:drift/drift.dart';
 
 import '../domain/budgets.dart';
 import '../domain/dates.dart';
+import '../domain/goals.dart';
 import '../domain/id.dart';
 import '../domain/models.dart';
 import '../domain/parser/keywords.dart';
+import '../domain/savings.dart';
 import 'database.dart';
 import 'seed.dart';
 
@@ -141,6 +143,29 @@ BudgetsCompanion budgetToCompanion(BudgetRecord b) {
     createdAt: b.createdAt,
     updatedAt: b.updatedAt,
   );
+}
+
+GoalsCompanion goalToCompanion(GoalRecord g) {
+  return GoalsCompanion.insert(
+    id: g.id,
+    name: g.name,
+    targetAmount: g.targetAmount,
+    startDate: g.startDate,
+    deadline: g.deadline,
+    status: g.status.name,
+    lastMilestone: Value(g.lastMilestone),
+    createdAt: g.createdAt,
+  );
+}
+
+class DeletedGoalSnapshot {
+  const DeletedGoalSnapshot({
+    required this.goal,
+    required this.transactions,
+  });
+
+  final GoalRecord goal;
+  final List<TransactionRecord> transactions;
 }
 
 class TanggalTuaRepository {
@@ -558,9 +583,435 @@ class TanggalTuaRepository {
         .map((rows) => rows.map((g) => g.id).toSet());
   }
 
+  Stream<List<GoalRecord>> watchAllGoals() {
+    return (db.select(db.goals)
+          ..orderBy([(g) => OrderingTerm.asc(g.createdAt)]))
+        .watch()
+        .map((rows) => rows.map(mapGoal).toList());
+  }
+
   Future<List<GoalRecord>> getAllGoals() async {
-    final rows = await db.select(db.goals).get();
+    final rows = await (db.select(
+      db.goals,
+    )..orderBy([(g) => OrderingTerm.asc(g.createdAt)])).get();
     return rows.map(mapGoal).toList();
+  }
+
+  Stream<List<TransactionRecord>> watchGoalTransactions() {
+    return (db.select(db.transactions)
+          ..where((t) => t.goalId.isNotNull())
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.date),
+            (t) => OrderingTerm.desc(t.occurredAt),
+          ]))
+        .watch()
+        .map((rows) => rows.map(mapTransaction).toList());
+  }
+
+  Future<List<TransactionRecord>> getGoalTransactionsByGoal(
+    String goalId,
+  ) async {
+    final rows = await (db.select(db.transactions)
+          ..where((t) => t.goalId.equals(goalId))
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.date),
+            (t) => OrderingTerm.desc(t.occurredAt),
+          ]))
+        .get();
+    return rows.map(mapTransaction).toList();
+  }
+
+  String _clampNote(String raw) {
+    final trimmed = raw.trim();
+    return trimmed.length > 80 ? trimmed.substring(0, 80) : trimmed;
+  }
+
+  Future<int> _computeCurrentBalanceInTx(AppSettings settings) async {
+    final row = await db
+        .customSelect(
+          '''
+          SELECT COALESCE(SUM(CASE
+            WHEN date >= ?1 AND type IN ('income', 'adjustment') THEN amount
+            WHEN date >= ?1 AND type = 'expense' THEN -amount
+            ELSE 0
+          END), 0) AS delta
+          FROM transactions
+          ''',
+          variables: [Variable.withString(settings.openingDate)],
+        )
+        .getSingle();
+    return settings.openingBalance + row.read<int>('delta');
+  }
+
+  Future<GoalRecord> createGoal({
+    required String name,
+    required int targetAmount,
+    required String deadline,
+    required String today,
+  }) {
+    return db.transaction(() async {
+      final validation = validateGoalInput(
+        name: name,
+        targetAmount: targetAmount,
+        deadline: deadline,
+        today: today,
+      );
+      if (!validation.ok) {
+        throw ArgumentError(validation.error);
+      }
+
+      final activeRows = await (db.select(db.goals)
+            ..where((g) => g.status.equals(GoalStatus.active.name)))
+          .get();
+      if (activeRows.length >= maxActiveGoals) {
+        throw StateError('Maksimal $maxActiveGoals target aktif sekaligus.');
+      }
+
+      final goal = GoalRecord(
+        id: generateId(),
+        name: name.trim(),
+        targetAmount: targetAmount,
+        startDate: today,
+        deadline: deadline,
+        status: GoalStatus.active,
+        lastMilestone: 0,
+        createdAt: DateTime.now().toIso8601String(),
+      );
+      await db.into(db.goals).insert(goalToCompanion(goal));
+      return goal;
+    });
+  }
+
+  Future<GoalRecord> updateGoal({
+    required String goalId,
+    required String name,
+    required int targetAmount,
+    required String deadline,
+    required String today,
+  }) {
+    return db.transaction(() async {
+      final row = await (db.select(
+        db.goals,
+      )..where((g) => g.id.equals(goalId))).getSingleOrNull();
+      if (row == null) {
+        throw StateError('Target tidak ditemukan.');
+      }
+      final existing = mapGoal(row);
+      if (existing.status != GoalStatus.active) {
+        throw StateError('Hanya target aktif yang bisa diubah.');
+      }
+
+      final validation = validateGoalInput(
+        name: name,
+        targetAmount: targetAmount,
+        deadline: deadline,
+        today: today,
+      );
+      if (!validation.ok) {
+        throw ArgumentError(validation.error);
+      }
+
+      final txs = await getGoalTransactionsByGoal(goalId);
+      final saved = computeGoalSaved(txs, goalId);
+      final nextMilestone = computeHighestMilestoneReached(
+        saved: saved,
+        targetAmount: targetAmount,
+      );
+
+      final updated = existing.copyWith(
+        name: name.trim(),
+        targetAmount: targetAmount,
+        deadline: deadline,
+        lastMilestone: nextMilestone,
+      );
+      await (db.update(db.goals)..where((g) => g.id.equals(goalId)))
+          .write(goalToCompanion(updated));
+      return updated;
+    });
+  }
+
+  Future<({TransactionRecord transaction, int? milestoneReached, int newSaved})>
+  depositToGoal({
+    required String goalId,
+    required int amount,
+    required String today,
+  }) {
+    return db.transaction(() async {
+      final row = await (db.select(
+        db.goals,
+      )..where((g) => g.id.equals(goalId))).getSingleOrNull();
+      if (row == null) {
+        throw StateError('Target tidak ditemukan.');
+      }
+      final goal = mapGoal(row);
+      if (goal.status != GoalStatus.active) {
+        throw StateError('Target tidak aktif.');
+      }
+
+      final settings = await getSettings();
+      final currentBalance = await _computeCurrentBalanceInTx(settings);
+      final validation = validateGoalDeposit(
+        amount: amount,
+        currentBalance: currentBalance,
+      );
+      if (!validation.ok) {
+        throw ArgumentError(validation.error);
+      }
+
+      final existingTxs = await getGoalTransactionsByGoal(goalId);
+      final savedBefore = computeGoalSaved(existingTxs, goalId);
+      final nowIso = DateTime.now().toIso8601String();
+      final tx = TransactionRecord(
+        id: generateId(),
+        type: TransactionType.expense,
+        amount: amount,
+        categoryId: systemCategorySavingId,
+        goalId: goal.id,
+        note: _clampNote('Sisihkan · ${goal.name}'),
+        date: today,
+        occurredAt: nowIso,
+        source: TransactionSource.form,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      );
+      // Saving does not remove today's no_spend mark (Decision 4 Opsi A).
+      await db.into(db.transactions).insert(transactionToCompanion(tx));
+
+      final newSaved = savedBefore + amount;
+      final milestone = detectGoalMilestone(
+        saved: newSaved,
+        targetAmount: goal.targetAmount,
+        lastMilestone: goal.lastMilestone,
+      );
+      if (milestone != null) {
+        await (db.update(db.goals)..where((g) => g.id.equals(goalId))).write(
+          GoalsCompanion(lastMilestone: Value(milestone)),
+        );
+      }
+
+      return (
+        transaction: tx,
+        milestoneReached: milestone,
+        newSaved: newSaved,
+      );
+    });
+  }
+
+  Future<({TransactionRecord transaction, int newSaved})> withdrawFromGoal({
+    required String goalId,
+    required int amount,
+    required String today,
+  }) {
+    return db.transaction(() async {
+      final row = await (db.select(
+        db.goals,
+      )..where((g) => g.id.equals(goalId))).getSingleOrNull();
+      if (row == null) {
+        throw StateError('Target tidak ditemukan.');
+      }
+      final goal = mapGoal(row);
+      if (goal.status != GoalStatus.active) {
+        throw StateError('Target tidak aktif.');
+      }
+
+      final existingTxs = await getGoalTransactionsByGoal(goalId);
+      final savedBefore = computeGoalSaved(existingTxs, goalId);
+      final validation = validateGoalWithdraw(
+        amount: amount,
+        saved: savedBefore,
+      );
+      if (!validation.ok) {
+        throw ArgumentError(validation.error);
+      }
+
+      final nowIso = DateTime.now().toIso8601String();
+      final tx = TransactionRecord(
+        id: generateId(),
+        type: TransactionType.income,
+        amount: amount,
+        categoryId: systemCategoryWithdrawId,
+        goalId: goal.id,
+        note: _clampNote('Tarik · ${goal.name}'),
+        date: today,
+        occurredAt: nowIso,
+        source: TransactionSource.form,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      );
+      await db.into(db.transactions).insert(transactionToCompanion(tx));
+
+      return (transaction: tx, newSaved: savedBefore - amount);
+    });
+  }
+
+  Future<TransactionRecord?> deleteGoalTransaction({
+    required String goalId,
+    required String txId,
+  }) {
+    return db.transaction(() async {
+      final row = await (db.select(
+        db.goals,
+      )..where((g) => g.id.equals(goalId))).getSingleOrNull();
+      if (row == null) {
+        throw StateError('Target tidak ditemukan.');
+      }
+      final goal = mapGoal(row);
+      if (goal.status != GoalStatus.active) {
+        throw StateError('Hanya riwayat target aktif yang bisa dihapus.');
+      }
+
+      final txs = await getGoalTransactionsByGoal(goalId);
+      final target = txs.where((t) => t.id == txId).firstOrNull;
+      if (target == null) return null;
+
+      if (!canDeleteGoalTransaction(txs, goalId, txId)) {
+        throw StateError(
+          'Tidak bisa dihapus karena tabungan terkumpul akan menjadi minus.',
+        );
+      }
+
+      await (db.delete(db.transactions)..where((t) => t.id.equals(txId))).go();
+      return target;
+    });
+  }
+
+  Future<GoalRecord> completeGoalWithPurchase(String goalId) {
+    return db.transaction(() async {
+      final row = await (db.select(
+        db.goals,
+      )..where((g) => g.id.equals(goalId))).getSingleOrNull();
+      if (row == null) {
+        throw StateError('Target tidak ditemukan.');
+      }
+      final goal = mapGoal(row);
+      if (goal.status != GoalStatus.active) {
+        throw StateError('Target tidak aktif.');
+      }
+      final txs = await getGoalTransactionsByGoal(goalId);
+      final saved = computeGoalSaved(txs, goalId);
+      if (saved <= 0) {
+        throw StateError('Belum ada tabungan untuk dipakai.');
+      }
+
+      final updated = goal.copyWith(status: GoalStatus.completed);
+      await (db.update(db.goals)..where((g) => g.id.equals(goalId))).write(
+        const GoalsCompanion(status: Value('completed')),
+      );
+      return updated;
+    });
+  }
+
+  Future<GoalRecord> hideCompletedGoal(String goalId) {
+    return db.transaction(() async {
+      final row = await (db.select(
+        db.goals,
+      )..where((g) => g.id.equals(goalId))).getSingleOrNull();
+      if (row == null) {
+        throw StateError('Target tidak ditemukan.');
+      }
+      final goal = mapGoal(row);
+      if (goal.status != GoalStatus.completed) {
+        throw StateError('Hanya target selesai yang bisa disembunyikan.');
+      }
+      final updated = goal.copyWith(status: GoalStatus.archived);
+      await (db.update(db.goals)..where((g) => g.id.equals(goalId))).write(
+        const GoalsCompanion(status: Value('archived')),
+      );
+      return updated;
+    });
+  }
+
+  Future<({GoalRecord goal, int refundedAmount, TransactionRecord? refundTx})>
+  archiveGoal({
+    required String goalId,
+    required String today,
+  }) {
+    return db.transaction(() async {
+      final row = await (db.select(
+        db.goals,
+      )..where((g) => g.id.equals(goalId))).getSingleOrNull();
+      if (row == null) {
+        throw StateError('Target tidak ditemukan.');
+      }
+      final goal = mapGoal(row);
+      if (goal.status == GoalStatus.archived) {
+        return (goal: goal, refundedAmount: 0, refundTx: null);
+      }
+
+      TransactionRecord? refundTx;
+      var refundedAmount = 0;
+
+      if (goal.status == GoalStatus.active) {
+        final txs = await getGoalTransactionsByGoal(goalId);
+        final saved = computeGoalSaved(txs, goalId);
+        if (saved > 0) {
+          final nowIso = DateTime.now().toIso8601String();
+          refundedAmount = saved;
+          refundTx = TransactionRecord(
+            id: generateId(),
+            type: TransactionType.income,
+            amount: saved,
+            categoryId: systemCategoryWithdrawId,
+            goalId: goal.id,
+            note: _clampNote('Kembali dari arsip · ${goal.name}'),
+            date: today,
+            occurredAt: nowIso,
+            source: TransactionSource.form,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          );
+          await db
+              .into(db.transactions)
+              .insert(transactionToCompanion(refundTx));
+        }
+      }
+
+      final updated = goal.copyWith(status: GoalStatus.archived);
+      await (db.update(db.goals)..where((g) => g.id.equals(goalId))).write(
+        const GoalsCompanion(status: Value('archived')),
+      );
+      return (
+        goal: updated,
+        refundedAmount: refundedAmount,
+        refundTx: refundTx,
+      );
+    });
+  }
+
+  Future<DeletedGoalSnapshot> deleteGoalPermanently(String goalId) {
+    return db.transaction(() async {
+      final row = await (db.select(
+        db.goals,
+      )..where((g) => g.id.equals(goalId))).getSingleOrNull();
+      if (row == null) {
+        throw StateError('Target tidak ditemukan.');
+      }
+      final goal = mapGoal(row);
+      if (goal.status == GoalStatus.completed) {
+        throw StateError(
+          'Target yang sudah selesai dibeli tidak bisa dihapus permanen.',
+        );
+      }
+
+      final txs = await getGoalTransactionsByGoal(goalId);
+      await (db.delete(db.transactions)..where((t) => t.goalId.equals(goalId)))
+          .go();
+      await (db.delete(db.goals)..where((g) => g.id.equals(goalId))).go();
+      return DeletedGoalSnapshot(goal: goal, transactions: txs);
+    });
+  }
+
+  Future<void> restoreDeletedGoalSnapshot(DeletedGoalSnapshot snapshot) {
+    return db.transaction(() async {
+      await db
+          .into(db.goals)
+          .insertOnConflictUpdate(goalToCompanion(snapshot.goal));
+      for (final tx in snapshot.transactions) {
+        await db
+            .into(db.transactions)
+            .insertOnConflictUpdate(transactionToCompanion(tx));
+      }
+    });
   }
 
   Stream<Set<String>> watchLoggedTransactionDates() {

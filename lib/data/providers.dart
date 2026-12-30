@@ -6,6 +6,7 @@ import '../domain/allowance.dart';
 import '../domain/budgets.dart';
 import '../domain/copy.dart';
 import '../domain/dates.dart';
+import '../domain/goals.dart';
 import '../domain/insights.dart';
 import '../domain/models.dart';
 import '../domain/parser/keywords.dart';
@@ -661,3 +662,46 @@ final budgetHomeAlertProvider = Provider<({String text, bool hasHabis})?>((
     hasHabis: evals.any((e) => e.status == BudgetStatus.habis),
   );
 });
+
+final goalsProvider = StreamProvider<List<GoalRecord>>((ref) {
+  return ref.watch(repositoryProvider).watchAllGoals();
+});
+
+final goalTransactionsProvider = StreamProvider<List<TransactionRecord>>((ref) {
+  final hasGoals = ref.watch(
+    goalsProvider.select((g) => (g.value ?? const []).isNotEmpty),
+  );
+  if (!hasGoals) {
+    return Stream.value(const <TransactionRecord>[]);
+  }
+  return ref.watch(repositoryProvider).watchGoalTransactions();
+});
+
+final goalMetricsMapProvider = Provider<Map<String, GoalMetrics>>((ref) {
+  final goals = ref.watch(goalsProvider).value ?? const [];
+  if (goals.isEmpty) return const {};
+  final goalTxs = ref.watch(goalTransactionsProvider).value ?? const [];
+  final currentToday = ref.watch(todayProvider);
+  final currentDailyAllowance =
+      ref.watch(homeStateProvider.select((h) => h?.dailyAllowance)) ?? 0;
+
+  return {
+    for (final g in goals)
+      g.id: computeGoalMetrics(
+        goal: g,
+        saved: computeGoalSaved(goalTxs, g.id),
+        today: currentToday,
+        currentDailyAllowance: currentDailyAllowance,
+      ),
+  };
+});
+
+final primaryActiveGoalProvider =
+    Provider<({GoalRecord goal, GoalMetrics metrics})?>((ref) {
+      final goals = ref.watch(goalsProvider).value ?? const [];
+      final primary = pickPrimaryActiveGoal(goals);
+      if (primary == null) return null;
+      final metrics = ref.watch(goalMetricsMapProvider)[primary.id];
+      if (metrics == null) return null;
+      return (goal: primary, metrics: metrics);
+    });

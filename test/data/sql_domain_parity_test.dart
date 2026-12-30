@@ -1,7 +1,9 @@
-import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tanggaltua/data/database.dart';
+import 'package:tanggaltua/data/providers.dart';
 import 'package:tanggaltua/data/repositories.dart';
 import 'package:tanggaltua/data/seed.dart';
 import 'package:tanggaltua/domain/allowance.dart';
@@ -9,6 +11,7 @@ import 'package:tanggaltua/domain/budgets.dart';
 import 'package:tanggaltua/domain/dates.dart';
 import 'package:tanggaltua/domain/insights.dart';
 import 'package:tanggaltua/domain/models.dart';
+import 'package:tanggaltua/domain/savings.dart';
 import 'package:tanggaltua/domain/streak.dart';
 import 'package:tanggaltua/domain/summary.dart';
 
@@ -691,5 +694,147 @@ void main() {
       afterRestore.firstWhere((b) => b.categoryId == 'cat-makan'),
       updated,
     );
+  });
+
+  test('goals CRUD, atomic deposit/withdraw, no_spend preservation, archive refund, and snapshot undo', () async {
+    const today = '2026-12-28';
+    await repo.completeOnboarding(
+      openingBalance: 500000,
+      openingDate: '2026-12-01',
+      nextPayday: '2027-01-10',
+      paydayRepeat: PaydayRepeat.monthly,
+      paydayDay: 10,
+      theme: ThemePreference.light,
+    );
+
+    // goalTransactionsProvider returns empty when there are 0 goals.
+    final container = ProviderContainer(
+      overrides: [databaseProvider.overrideWithValue(db)],
+    );
+    addTearDown(container.dispose);
+    final txSub = container.listen(goalTransactionsProvider, (_, _) {});
+    addTearDown(txSub.close);
+    await container.read(goalsProvider.future);
+    expect(await container.read(goalTransactionsProvider.future), isEmpty);
+
+    // Create 3 active goals; 4th is rejected.
+    final g1 = await repo.createGoal(
+      name: 'Dana darurat',
+      targetAmount: 100000,
+      deadline: '2027-01-20',
+      today: today,
+    );
+    final g2 = await repo.createGoal(
+      name: 'Headset',
+      targetAmount: 50000,
+      deadline: '2027-01-05',
+      today: today,
+    );
+    final g3 = await repo.createGoal(
+      name: 'Jaket',
+      targetAmount: 80000,
+      deadline: '2027-01-15',
+      today: today,
+    );
+    await expectLater(
+      repo.createGoal(
+        name: 'Keempat',
+        targetAmount: 50000,
+        deadline: '2027-01-30',
+        today: today,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    // Deposit preserves today's no_spend mark, lowers balance, keeps spentToday=0, triggers milestone.
+    await repo.markNoSpendDay(today);
+    final dep1 = await repo.depositToGoal(
+      goalId: g1.id,
+      amount: 30000,
+      today: today,
+    );
+    expect(dep1.milestoneReached, 25);
+    expect(dep1.newSaved, 30000);
+    expect(dep1.transaction.categoryId, 'cat-tabungan');
+    expect(dep1.transaction.goalId, g1.id);
+
+    final marksAfterDeposit = await repo.getAllDayMarks();
+    expect(marksAfterDeposit.any((m) => m.date == today && m.kind == 'no_spend'), isTrue);
+
+    final balAfterDep = await repo
+        .watchBalances(
+          openingBalance: 500000,
+          openingDate: '2026-12-01',
+          today: today,
+        )
+        .first;
+    expect(balAfterDep.currentBalance, 470000);
+    expect(balAfterDep.spentToday, 0);
+
+    // Reject deposit exceeding current balance.
+    await expectLater(
+      repo.depositToGoal(goalId: g1.id, amount: 480000, today: today),
+      throwsA(isA<ArgumentError>()),
+    );
+
+    // updateGoal recomputes lastMilestone when targetAmount shrinks.
+    final updatedG1 = await repo.updateGoal(
+      goalId: g1.id,
+      name: 'Dana darurat+',
+      targetAmount: 60000,
+      deadline: '2027-01-25',
+      today: today,
+    );
+    expect(updatedG1.lastMilestone, 50);
+
+    // Withdraw + guard against deleting deposit that would make saved negative.
+    final wd1 = await repo.withdrawFromGoal(
+      goalId: g1.id,
+      amount: 20000,
+      today: today,
+    );
+    expect(wd1.newSaved, 10000);
+    expect(wd1.transaction.categoryId, 'cat-tarik-tabungan');
+    await expectLater(
+      repo.deleteGoalTransaction(goalId: g1.id, txId: dep1.transaction.id),
+      throwsA(isA<StateError>()),
+    );
+    final deletedWd = await repo.deleteGoalTransaction(
+      goalId: g1.id,
+      txId: wd1.transaction.id,
+    );
+    expect(deletedWd?.id, wd1.transaction.id);
+
+    // Complete g2 -> cannot permanently delete, can hide to archived without refund.
+    await repo.depositToGoal(goalId: g2.id, amount: 50000, today: today);
+    final completedG2 = await repo.completeGoalWithPurchase(g2.id);
+    expect(completedG2.status, GoalStatus.completed);
+    await expectLater(
+      repo.deleteGoalPermanently(g2.id),
+      throwsA(isA<StateError>()),
+    );
+    final hiddenG2 = await repo.hideCompletedGoal(g2.id);
+    expect(hiddenG2.status, GoalStatus.archived);
+
+    // Archive active g3 with saved=20000 -> auto-refunds 20000 to balance.
+    await repo.depositToGoal(goalId: g3.id, amount: 20000, today: today);
+    final archivedG3 = await repo.archiveGoal(goalId: g3.id, today: today);
+    expect(archivedG3.refundedAmount, 20000);
+    expect(archivedG3.refundTx, isNotNull);
+    expect(archivedG3.goal.status, GoalStatus.archived);
+    final g3Txs = await repo.getGoalTransactionsByGoal(g3.id);
+    expect(computeGoalSaved(g3Txs, g3.id), 0);
+
+    // Permanent delete g1 + restoreDeletedGoalSnapshot roundtrip.
+    final g1TxsBefore = await repo.getGoalTransactionsByGoal(g1.id);
+    final snapshot = await repo.deleteGoalPermanently(g1.id);
+    expect(snapshot.goal.id, g1.id);
+    expect(snapshot.transactions, g1TxsBefore);
+    expect((await repo.getAllGoals()).any((g) => g.id == g1.id), isFalse);
+    expect(await repo.getGoalTransactionsByGoal(g1.id), isEmpty);
+
+    await repo.restoreDeletedGoalSnapshot(snapshot);
+    expect((await repo.getAllGoals()).any((g) => g.id == g1.id), isTrue);
+    expect(await repo.getGoalTransactionsByGoal(g1.id), g1TxsBefore);
   });
 }
