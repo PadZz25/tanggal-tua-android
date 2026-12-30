@@ -23,7 +23,7 @@ enum BudgetPeriod { week, month }
 
 enum HomeStateKind { normal, fresh, tanggalTua, over, broke, paydayNeeded }
 
-enum MascotMood { smile, flat, oops, sleepy }
+enum MascotMood { smile, flat, oops, sleepy, cheer, wink }
 
 enum ParseErrorCode {
   empty,
@@ -367,6 +367,17 @@ class DayMarkRecord {
   final String date;
   final String kind;
   final String createdAt;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DayMarkRecord &&
+          date == other.date &&
+          kind == other.kind &&
+          createdAt == other.createdAt;
+
+  @override
+  int get hashCode => Object.hash(date, kind, createdAt);
 }
 
 class BudgetRecord {

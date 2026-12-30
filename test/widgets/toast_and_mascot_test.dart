@@ -7,6 +7,7 @@ import 'package:tanggaltua/app.dart';
 import 'package:tanggaltua/data/database.dart';
 import 'package:tanggaltua/data/providers.dart';
 import 'package:tanggaltua/data/seed.dart';
+import 'package:tanggaltua/domain/models.dart';
 import 'package:tanggaltua/features/home/quick_add_bar.dart';
 import 'package:tanggaltua/theme/app_theme.dart';
 import 'package:tanggaltua/widgets/app_toast.dart';
@@ -190,5 +191,33 @@ void main() {
       button.style?.foregroundColor?.resolve({}),
       const Color(0xFF7A4300),
     );
+  });
+
+  testWidgets('RecehMascot renders all 6 moods in light and dark themes', (
+    tester,
+  ) async {
+    for (final theme in [appLightTheme, appDarkTheme]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Wrap(
+                children: [
+                  for (final mood in MascotMood.values)
+                    RecehMascot(key: ValueKey(mood), mood: mood, size: 48),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(RecehMascot), findsNWidgets(6));
+      for (final mood in MascotMood.values) {
+        final widget = tester.widget<RecehMascot>(find.byKey(ValueKey(mood)));
+        expect(widget.mood, mood);
+      }
+    }
   });
 }
