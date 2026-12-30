@@ -5,8 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tanggaltua/data/database.dart';
 import 'package:tanggaltua/data/providers.dart';
+import 'package:tanggaltua/data/repositories.dart';
 import 'package:tanggaltua/data/seed.dart';
 import 'package:tanggaltua/domain/copy.dart';
+import 'package:tanggaltua/domain/models.dart';
+import 'package:tanggaltua/features/budgets/budgets_screen.dart';
 import 'package:tanggaltua/features/summary/summary_screen.dart';
 import 'package:tanggaltua/theme/app_theme.dart';
 
@@ -169,6 +172,72 @@ void main() {
     );
     expect(prevBtn.onPressed, isNull);
     expect(nextBtn.onPressed, isNull);
+
+    // Budget summary card still renders even when summary period is empty
+    expect(find.byKey(const ValueKey('summary_budgets_card')), findsOneWidget);
+    expect(find.text('Atur anggaran'), findsOneWidget);
+    await tester.tap(find.text('Atur anggaran'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BudgetsScreen), findsOneWidget);
+  });
+
+  testWidgets('SummaryScreen budget card shows top 3 sorted budgets and opens BudgetsScreen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = await _createDb(withData: true);
+    addTearDown(db.close);
+    final repo = TanggalTuaRepository(db);
+    await repo.upsertBudget(
+      categoryId: 'cat-makan',
+      period: BudgetPeriod.week,
+      amount: 90000, // spent 100k -> lewat Rp 10rb
+    );
+    await repo.upsertBudget(
+      categoryId: 'cat-jajan',
+      period: BudgetPeriod.week,
+      amount: 30000, // spent 25k -> hampir habis
+    );
+    await repo.upsertBudget(
+      categoryId: 'cat-transport',
+      period: BudgetPeriod.week,
+      amount: 100000, // spent 15k (orphan) -> aman
+    );
+    await repo.upsertBudget(
+      categoryId: 'cat-belanja',
+      period: BudgetPeriod.month,
+      amount: 200000, // 0% -> omitted from top 3
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        todayProvider.overrideWith(_FixedToday.new),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(_host(container, disableAnimations: true));
+    await tester.pumpAndSettle();
+
+    final cardFinder = find.byKey(const ValueKey('summary_budgets_card'));
+    await tester.scrollUntilVisible(
+      cardFinder,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lihat semua'), findsOneWidget);
+    expect(find.text('Lewat Rp 10rb dari anggaran'), findsOneWidget);
+    expect(find.text('Hampir habis: sisa Rp 5rb'), findsOneWidget);
+    expect(find.text('Sisa Rp 85rb dari Rp 100rb'), findsOneWidget);
+    expect(find.text('Belanja'), findsNothing);
+
+    await tester.tap(find.text('Lihat semua'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BudgetsScreen), findsOneWidget);
   });
 
   testWidgets(
@@ -255,6 +324,8 @@ void main() {
         -250,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text('Bulan'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Bulan'));
       await tester.pumpAndSettle();
       expect(find.text('November 2026'), findsOneWidget);

@@ -9,6 +9,7 @@ import '../../domain/savings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
+import '../budgets/budgets_screen.dart';
 import '../transactions/post_save_effects.dart';
 import '../transactions/transaction_sheet.dart';
 import 'hero_card.dart';
@@ -41,6 +42,7 @@ class HomeScreen extends ConsumerWidget {
                 _HomeHeader(),
                 SizedBox(height: 8),
                 _HeroSection(),
+                _HomeBudgetAlertSection(),
                 SizedBox(height: 12),
                 _QuickChipsSection(),
                 SizedBox(height: 12),
@@ -205,6 +207,80 @@ class _HeroSection extends ConsumerWidget {
   }
 }
 
+class _HomeBudgetAlertSection extends ConsumerWidget {
+  const _HomeBudgetAlertSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Decision 3 (Opsi A): single-banner priority payday > budget.
+    final showPaydayBanner = ref.watch(paydayRolledBannerProvider);
+    if (showPaydayBanner) return const SizedBox.shrink();
+
+    final alert = ref.watch(budgetHomeAlertProvider);
+    if (alert == null) return const SizedBox.shrink();
+
+    final colors = context.appColors;
+    final bgColor = alert.hasHabis
+        ? colors.statusHabisBg
+        : colors.statusHampirBg;
+    final fgColor = alert.hasHabis ? colors.warmInk : colors.statusHampir;
+    final radius = BorderRadius.circular(16);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: '${alert.text}. Ketuk untuk membuka Anggaran',
+        child: Material(
+          color: bgColor,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const BudgetsScreen()),
+            ),
+            child: ExcludeSemantics(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        size: 16,
+                        color: fgColor,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          alert.text,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: fgColor,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _QuickChipsSection extends ConsumerWidget {
   const _QuickChipsSection();
 
@@ -225,6 +301,16 @@ class _QuickChipsSection extends ConsumerWidget {
         await repo.getLoggedTransactionDates();
     final dayMarksBefore =
         ref.read(dayMarksProvider).value ?? await repo.getAllDayMarks();
+    final budgetSnapshot = await captureBudgetSnapshotBeforeSave(
+      repo: repo,
+      today: currentToday,
+      cachedBudgets: ref.read(budgetsProvider).value,
+      cachedGoalIds: safeLoadedGoalIds(ref.read(goalIdsProvider)),
+    );
+    final categoryNames = {
+      for (final e in ref.read(categoryMapProvider).entries)
+        e.key: e.value.name,
+    };
 
     final result = await repo.applyTemplateQuickTap(
       templateId: tpl.id,
@@ -246,6 +332,10 @@ class _QuickChipsSection extends ConsumerWidget {
         transactionId: result.transaction.id,
         previousUsageCount: result.previousUsageCount,
       ),
+      budgets: budgetSnapshot.budgets,
+      budgetExpensesBefore: budgetSnapshot.expensesBefore,
+      categoryNames: categoryNames,
+      existingGoalIds: budgetSnapshot.existingGoalIds,
     );
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../data/database.dart';
 import '../../data/providers.dart';
 import '../../data/repositories.dart';
+import '../../domain/budgets.dart';
 import '../../domain/models.dart';
 import '../../domain/streak.dart';
 
@@ -25,6 +26,38 @@ Set<String> _mergeLoggedDates(
   return merged;
 }
 
+Future<({
+  List<BudgetRecord> budgets,
+  List<TransactionRecord> expensesBefore,
+  Set<String> existingGoalIds,
+})> captureBudgetSnapshotBeforeSave({
+  required TanggalTuaRepository repo,
+  required String today,
+  List<BudgetRecord>? cachedBudgets,
+  Set<String>? cachedGoalIds,
+}) async {
+  final budgets = cachedBudgets ?? await repo.getAllBudgets();
+  if (budgets.isEmpty) {
+    return (
+      budgets: const <BudgetRecord>[],
+      expensesBefore: const <TransactionRecord>[],
+      existingGoalIds: cachedGoalIds ?? const <String>{},
+    );
+  }
+  final window = getBudgetWindowRange(today);
+  final expensesBefore = await repo.getBudgetWindowExpenses(
+    window.start,
+    window.end,
+  );
+  final existingGoalIds =
+      cachedGoalIds ?? (await repo.getAllGoals()).map((g) => g.id).toSet();
+  return (
+    budgets: budgets,
+    expensesBefore: expensesBefore,
+    existingGoalIds: existingGoalIds,
+  );
+}
+
 Future<void> runNewTransactionEffects({
   required TanggalTuaRepository repo,
   required ToastNotifier toastNotifier,
@@ -37,6 +70,10 @@ Future<void> runNewTransactionEffects({
   required String today,
   required String baseMessage,
   required Future<void> Function() undoTx,
+  List<BudgetRecord> budgets = const [],
+  List<TransactionRecord> budgetExpensesBefore = const [],
+  Map<String, String> categoryNames = const {},
+  Set<String>? existingGoalIds,
 }) async {
   // Decision 2 (Opsi A): an expense replaces any no_spend mark on the same day.
   DayMarkRecord? removedMark;
@@ -73,6 +110,15 @@ Future<void> runNewTransactionEffects({
     lastCelebratedStreak: lastCelebratedStreak,
   );
 
+  final budgetCrossingMsg = evaluateBudgetCrossingForNewTx(
+    budgets: budgets,
+    transactionsBefore: budgetExpensesBefore,
+    createdTx: createdTx,
+    categoryNames: categoryNames,
+    today: today,
+    existingGoalIds: existingGoalIds,
+  );
+
   final parts = <String>[baseMessage];
   final milestoneReached = milestone.milestoneReached;
   if (milestoneReached != null) {
@@ -96,6 +142,10 @@ Future<void> runNewTransactionEffects({
     if (!prevStreak.isLoggedToday && nextStreak.isLoggedToday) {
       parts.add(getFirstLogTodayCopy(today, nextStreak.currentStreak));
     }
+  }
+
+  if (budgetCrossingMsg != null) {
+    parts.add(budgetCrossingMsg);
   }
 
   HapticFeedback.lightImpact();

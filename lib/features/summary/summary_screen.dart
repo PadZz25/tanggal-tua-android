@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/providers.dart';
+import '../../domain/budgets.dart';
 import '../../domain/copy.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
@@ -9,6 +10,7 @@ import '../../domain/summary.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/mascot.dart';
 import '../../widgets/segmented_control.dart';
+import '../budgets/budgets_screen.dart';
 import 'category_donut_chart.dart';
 import 'daily_expense_chart.dart';
 import 'insights_card.dart';
@@ -166,6 +168,8 @@ class SummaryScreen extends ConsumerWidget {
                       dailyTotals: s.dailyTotals,
                     ),
                   ],
+                  const SizedBox(height: 16),
+                  const _SummaryBudgetsCard(),
                 ],
               );
             },
@@ -458,6 +462,176 @@ class _MetricBlock extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SummaryBudgetsCard extends ConsumerWidget {
+  const _SummaryBudgetsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final evaluations = ref.watch(budgetEvaluationsProvider);
+    final catMap = ref.watch(categoryMapProvider);
+    final topBudgets = evaluations.take(3).toList();
+
+    return Container(
+      key: const ValueKey('summary_budgets_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: colors.primaryTint,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.account_balance_wallet_outlined,
+                  size: 16,
+                  color: colors.primary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Anggaran',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: colors.ink,
+                  ),
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  foregroundColor: colors.primary,
+                  textStyle: const TextStyle(
+                    fontFamily: 'PlusJakartaSans',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const BudgetsScreen(),
+                  ),
+                ),
+                child: Text(
+                  evaluations.isNotEmpty ? 'Lihat semua' : 'Atur anggaran',
+                ),
+              ),
+            ],
+          ),
+          if (topBudgets.isEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Belum ada batas kategori. Atur supaya pengeluaran Jajan atau Makan lebih terpantau.',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: colors.muted,
+                height: 1.4,
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 10),
+            for (var i = 0; i < topBudgets.length; i++) ...[
+              if (i > 0) const SizedBox(height: 12),
+              () {
+                final ev = topBudgets[i];
+                final catName = catMap[ev.budget.categoryId]?.name ?? 'Kategori';
+                final (barColor, iconData) = switch (ev.status) {
+                  BudgetStatus.habis => (
+                    colors.warmInk,
+                    Icons.warning_amber_rounded,
+                  ),
+                  BudgetStatus.hampir => (
+                    colors.statusHampir,
+                    Icons.error_outline_rounded,
+                  ),
+                  BudgetStatus.aman => (
+                    colors.primary,
+                    Icons.check_circle_outline_rounded,
+                  ),
+                };
+                final fillFactor = ev.ratio.clamp(0.0, 1.0);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 2,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(iconData, size: 14, color: barColor),
+                            const SizedBox(width: 6),
+                            Text(
+                              catName,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: colors.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          ev.statusText,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: barColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: SizedBox(
+                        height: 8,
+                        child: ColoredBox(
+                          color: colors.borderSoft,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: fillFactor,
+                              heightFactor: 1,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: barColor,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }(),
+            ],
+          ],
+        ],
+      ),
     );
   }
 }

@@ -194,6 +194,16 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
             await repo.getLoggedTransactionDates();
         final dayMarksBefore =
             ref.read(dayMarksProvider).value ?? await repo.getAllDayMarks();
+        final budgetSnapshot = await captureBudgetSnapshotBeforeSave(
+          repo: repo,
+          today: currentToday,
+          cachedBudgets: ref.read(budgetsProvider).value,
+          cachedGoalIds: safeLoadedGoalIds(ref.read(goalIdsProvider)),
+        );
+        final categoryNames = {
+          for (final e in ref.read(categoryMapProvider).entries)
+            e.key: e.value.name,
+        };
 
         final created = await repo.addTransaction(
           type: _type,
@@ -218,6 +228,10 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
           today: currentToday,
           baseMessage: formatSavedToastMessage(created),
           undoTx: () => repo.deleteTransaction(created.id),
+          budgets: budgetSnapshot.budgets,
+          budgetExpensesBefore: budgetSnapshot.expensesBefore,
+          categoryNames: categoryNames,
+          existingGoalIds: budgetSnapshot.existingGoalIds,
         );
         return;
       }
