@@ -46,7 +46,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(navBar.destinations.length, 3);
+    expect(navBar.destinations.length, 4);
     expect(navBar.height, isNull);
 
     final theme = appLightTheme.navigationBarTheme;
@@ -66,6 +66,11 @@ void main() {
     expect((riwayatDest.icon as Icon).icon, Icons.schedule_outlined);
     expect((riwayatDest.selectedIcon as Icon).icon, Icons.schedule_rounded);
 
+    final ringkasanDest = navBar.destinations[2] as NavigationDestination;
+    expect(ringkasanDest.label, 'Ringkasan');
+    expect((ringkasanDest.icon as Icon).icon, Icons.pie_chart_outline_rounded);
+    expect((ringkasanDest.selectedIcon as Icon).icon, Icons.pie_chart_rounded);
+
     final borderWrapper = tester.widget<Container>(
       find.ancestor(
         of: find.byType(NavigationBar),
@@ -80,6 +85,7 @@ void main() {
 
     expect(find.text('Beranda'), findsOneWidget);
     expect(find.text('Riwayat'), findsOneWidget);
+    expect(find.text('Ringkasan'), findsOneWidget);
     expect(find.text('Pengaturan'), findsOneWidget);
   });
 }

@@ -11,6 +11,7 @@ import 'features/history/history_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/settings/settings_screen.dart';
+import 'features/summary/summary_screen.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_toast.dart';
 
@@ -189,6 +190,7 @@ class _AppShell extends ConsumerWidget {
     final body = switch (activeTab) {
       0 => const HomeScreen(),
       1 => const HistoryScreen(),
+      2 => const SummaryScreen(),
       _ => const SettingsScreen(),
     };
 
@@ -241,6 +243,11 @@ class _KeyboardAwareNavBar extends StatelessWidget {
             icon: Icon(Icons.schedule_outlined),
             selectedIcon: Icon(Icons.schedule_rounded),
             label: 'Riwayat',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.pie_chart_outline_rounded),
+            selectedIcon: Icon(Icons.pie_chart_rounded),
+            label: 'Ringkasan',
           ),
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),

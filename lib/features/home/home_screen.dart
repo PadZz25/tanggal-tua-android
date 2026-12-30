@@ -119,7 +119,7 @@ class _HeroSection extends ConsumerWidget {
         context,
         initialType: TransactionType.income,
       ),
-      onEditPayday: () => ref.read(activeTabProvider.notifier).setTab(2),
+      onEditPayday: () => ref.read(activeTabProvider.notifier).setTab(3),
     );
   }
 }

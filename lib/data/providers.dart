@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/allowance.dart';
 import '../domain/copy.dart';
 import '../domain/dates.dart';
+import '../domain/insights.dart';
 import '../domain/models.dart';
 import '../domain/parser/keywords.dart';
 import '../domain/savings.dart';
+import '../domain/summary.dart';
 import 'database.dart';
 import 'repositories.dart';
 
@@ -394,4 +396,152 @@ final homeStateProvider = Provider<HomeStateResult?>((ref) {
     spentToday: balances.spentToday,
     tanggalTuaThreshold: allowanceInput.tanggalTuaThreshold,
   );
+});
+
+class SummaryPeriodState {
+  const SummaryPeriodState({
+    required this.kind,
+    required this.anchorDate,
+  });
+
+  final PeriodKind kind;
+  final String anchorDate;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SummaryPeriodState &&
+          kind == other.kind &&
+          anchorDate == other.anchorDate;
+
+  @override
+  int get hashCode => Object.hash(kind, anchorDate);
+}
+
+final summaryPeriodProvider =
+    NotifierProvider<SummaryPeriodNotifier, SummaryPeriodState>(
+      SummaryPeriodNotifier.new,
+    );
+
+class SummaryPeriodNotifier extends Notifier<SummaryPeriodState> {
+  @override
+  SummaryPeriodState build() => SummaryPeriodState(
+    kind: PeriodKind.week,
+    anchorDate: ref.watch(todayProvider),
+  );
+
+  void setKind(PeriodKind kind) {
+    if (state.kind == kind) return;
+    state = SummaryPeriodState(kind: kind, anchorDate: state.anchorDate);
+  }
+
+  void shift(int delta) {
+    final range = getPeriodRange(state.kind, state.anchorDate);
+    final shifted = shiftPeriod(range, delta);
+    state = SummaryPeriodState(kind: state.kind, anchorDate: shifted.start);
+  }
+}
+
+final summaryWindowTransactionsProvider =
+    StreamProvider<List<TransactionRecord>>((ref) {
+      final period = ref.watch(summaryPeriodProvider);
+      final currentToday = ref.watch(todayProvider);
+      final range = getPeriodRange(period.kind, period.anchorDate);
+      final prevRange = shiftPeriod(range, -1);
+      final sevenDaysAgo = addDays(currentToday, -6);
+      final minStart = prevRange.start.compareTo(sevenDaysAgo) < 0
+          ? prevRange.start
+          : sevenDaysAgo;
+      final maxEnd = range.end.compareTo(currentToday) > 0
+          ? range.end
+          : currentToday;
+      return ref
+          .watch(repositoryProvider)
+          .watchTransactionsInDateRange(minStart, maxEnd);
+    });
+
+class SummaryViewData {
+  const SummaryViewData({
+    required this.range,
+    required this.previousRange,
+    required this.currentSummary,
+    required this.previousSummary,
+    required this.comparison,
+    required this.insights,
+    required this.canPrev,
+    required this.canNext,
+  });
+
+  final PeriodRange range;
+  final PeriodRange previousRange;
+  final PeriodSummary currentSummary;
+  final PeriodSummary previousSummary;
+  final PeriodComparison comparison;
+  final List<InsightItem> insights;
+  final bool canPrev;
+  final bool canNext;
+}
+
+final summaryViewDataProvider = Provider<AsyncValue<SummaryViewData>>((ref) {
+  final period = ref.watch(summaryPeriodProvider);
+  final currentToday = ref.watch(todayProvider);
+  final openingDate = ref.watch(
+    settingsProvider.select((s) => s.value?.openingDate),
+  );
+  final homeState = ref.watch(homeStateProvider);
+  final catMap = ref.watch(categoryMapProvider);
+  final loadedGoalIds = safeLoadedGoalIds(ref.watch(goalIdsProvider));
+  final windowAsync = ref.watch(summaryWindowTransactionsProvider);
+
+  if (openingDate == null || homeState == null) {
+    return const AsyncValue.loading();
+  }
+
+  final range = getPeriodRange(period.kind, period.anchorDate);
+  final previousRange = shiftPeriod(range, -1);
+  final categoryNames = {for (final e in catMap.entries) e.key: e.value.name};
+
+  return windowAsync.whenData((rows) {
+    final currentSummary = summarize(
+      transactions: rows,
+      range: range,
+      today: currentToday,
+      openingDate: openingDate,
+      existingGoalIds: loadedGoalIds,
+    );
+    final previousSummary = summarize(
+      transactions: rows,
+      range: previousRange,
+      today: currentToday,
+      openingDate: openingDate,
+      existingGoalIds: loadedGoalIds,
+    );
+    final comparison = comparePeriods(
+      currentSummary,
+      previousSummary,
+      currentToday,
+    );
+    final insights = generateInsights(
+      transactions: rows,
+      currentSummary: currentSummary,
+      previousRange: previousRange,
+      categoryNames: categoryNames,
+      today: currentToday,
+      openingDate: openingDate,
+      currentBalance: homeState.currentBalance,
+      daysLeft: homeState.daysLeft,
+      existingGoalIds: loadedGoalIds,
+    );
+
+    return SummaryViewData(
+      range: range,
+      previousRange: previousRange,
+      currentSummary: currentSummary,
+      previousSummary: previousSummary,
+      comparison: comparison,
+      insights: insights,
+      canPrev: canGoPreviousPeriod(range, openingDate),
+      canNext: canGoNextPeriod(range, currentToday),
+    );
+  });
 });
