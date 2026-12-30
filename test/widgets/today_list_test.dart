@@ -132,6 +132,17 @@ void main() {
               updatedAt: local2,
             ),
           );
+      await db.into(db.goals).insert(
+            GoalsCompanion.insert(
+              id: 'goal-1',
+              name: 'Dana darurat',
+              targetAmount: 500000,
+              startDate: '2026-11-01',
+              deadline: '2027-01-31',
+              status: 'active',
+              createdAt: local3,
+            ),
+          );
       await db.into(db.transactions).insert(
             TransactionsCompanion.insert(
               id: 't3',
@@ -175,4 +186,60 @@ void main() {
       expect(find.text(UiStrings.savingsLockedMessage), findsOneWidget);
     },
   );
+
+  testWidgets('TodayList hides Tabungan badge for orphan goalId', (
+    tester,
+  ) async {
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
+
+    await ensureSeeded(db, currentToday: '2026-11-22');
+    await (db.update(db.settingsEntries)..where((t) => t.id.equals('main')))
+        .write(
+          const SettingsEntriesCompanion(
+            hasOnboarded: Value(true),
+            openingBalance: Value(800000),
+            openingDate: Value('2026-11-01'),
+            nextPayday: Value('2026-12-01'),
+            paydayRepeat: Value('monthly'),
+            paydayDay: Value(1),
+            theme: Value('light'),
+          ),
+        );
+    final ts = DateTime(2026, 11, 22, 10, 0).toIso8601String();
+    await db.into(db.transactions).insert(
+          TransactionsCompanion.insert(
+            id: 'orphan-tx',
+            type: 'expense',
+            amount: 20000,
+            categoryId: const Value('cat-makan'),
+            goalId: const Value('goal-missing'),
+            note: 'Eks tabungan',
+            date: '2026-11-22',
+            occurredAt: ts,
+            source: 'form',
+            createdAt: ts,
+            updatedAt: ts,
+          ),
+        );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          todayProvider.overrideWith(_FixedTodayNotifier.new),
+        ],
+        child: const TanggalTuaApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Eks tabungan'), findsOneWidget);
+    expect(find.text('Tabungan'), findsNothing);
+  });
 }

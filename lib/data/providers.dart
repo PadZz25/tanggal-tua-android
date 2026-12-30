@@ -166,6 +166,17 @@ final categoryMapProvider = Provider<Map<String, CategoryRecord>>((ref) {
   return {for (final c in categories) c.id: c};
 });
 
+final goalIdsProvider = StreamProvider<Set<String>>((ref) {
+  return ref.watch(repositoryProvider).watchGoalIds();
+});
+
+/// Returns null while loading or on error so callers fail closed on PA-10.
+Set<String>? safeLoadedGoalIds(AsyncValue<Set<String>> asyncGoalIds) {
+  return asyncGoalIds.hasValue && !asyncGoalIds.hasError
+      ? asyncGoalIds.value
+      : null;
+}
+
 final selectableCategoriesProvider =
     Provider.family<List<CategoryRecord>, CategoryKind>((ref, kind) {
       final categories = ref.watch(categoriesProvider).value ?? const [];

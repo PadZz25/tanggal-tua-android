@@ -474,6 +474,13 @@ class TanggalTuaRepository {
     });
   }
 
+  Stream<Set<String>> watchGoalIds() {
+    return db
+        .select(db.goals)
+        .watch()
+        .map((rows) => rows.map((g) => g.id).toSet());
+  }
+
   Future<List<GoalRecord>> getAllGoals() async {
     final rows = await db.select(db.goals).get();
     return rows.map(mapGoal).toList();

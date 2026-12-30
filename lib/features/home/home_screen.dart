@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../domain/copy.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
+import '../../domain/savings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
@@ -407,7 +408,8 @@ class _TodayTransactionRow extends ConsumerWidget {
     final subtitle = timeLabel.isNotEmpty
         ? '$categoryLabel · $timeLabel'
         : categoryLabel;
-    final isGoalLinked = tx.goalId != null;
+    final loadedGoalIds = safeLoadedGoalIds(ref.watch(goalIdsProvider));
+    final isGoalLinked = isLinkedGoalTransaction(tx, loadedGoalIds);
 
     return InkWell(
       borderRadius: BorderRadius.circular(18),
@@ -415,14 +417,18 @@ class _TodayTransactionRow extends ConsumerWidget {
           ? () => ref
                 .read(toastProvider.notifier)
                 .show(message: UiStrings.savingsLockedMessage)
-          : (isAdj ? null : () => showTransactionSheet(context, existing: tx)),
+          : () => showTransactionSheet(context, existing: tx),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 60),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           child: Row(
             children: [
-              CategoryIconBadge(category: category, size: 40),
+              CategoryIconBadge(
+                category: category,
+                isAdjustment: isAdj,
+                size: 40,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

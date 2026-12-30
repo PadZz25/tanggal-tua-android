@@ -1,12 +1,13 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/providers.dart';
 import '../../domain/copy.dart';
 import '../../domain/dates.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
+import '../../domain/savings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/category_icon.dart';
@@ -22,7 +23,10 @@ Future<void> showTransactionSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
+    showDragHandle: false,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
     sheetAnimationStyle: sheetAnimationStyleFor(context),
     builder: (ctx) => TransactionSheet(
       existing: existing,
@@ -65,10 +69,11 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
         ? existing.type
         : widget.initialType;
     _amountController = TextEditingController(
-      text: existing != null ? existing.amount.toString() : '',
+      text: existing != null ? existing.amount.abs().toString() : '',
     );
     _noteController = TextEditingController(text: existing?.note ?? '');
-    _selectedDate = existing?.date ?? widget.defaultDate ?? ref.read(todayProvider);
+    _selectedDate =
+        existing?.date ?? widget.defaultDate ?? ref.read(todayProvider);
     _selectedCategoryId = existing?.categoryId;
   }
 
@@ -84,8 +89,12 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
         selectable.any((c) => c.id == _selectedCategoryId)) {
       return _selectedCategoryId!;
     }
-    final lainnya = selectable.where((c) => c.name.toLowerCase() == 'lainnya');
-    if (lainnya.isNotEmpty) return lainnya.first.id;
+    final preferredId = _type == TransactionType.income
+        ? 'cat-kiriman-ortu'
+        : 'cat-makan';
+    if (selectable.any((c) => c.id == preferredId)) {
+      return preferredId;
+    }
     return selectable.isNotEmpty ? selectable.first.id : '';
   }
 
@@ -109,9 +118,18 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
   }
 
   Future<void> _save(List<CategoryRecord> selectable) async {
+    final existing = widget.existing;
+    final currentGoalIds = safeLoadedGoalIds(ref.read(goalIdsProvider));
+    if (existing != null && isLinkedGoalTransaction(existing, currentGoalIds)) {
+      setState(() => _errorText = UiStrings.savingsLockedMessage);
+      return;
+    }
+
     final parsedAmount = parseNominalInput(_amountController.text);
     if (parsedAmount == null || !isValidAmount(parsedAmount)) {
-      setState(() => _errorText = 'Masukkan nominal antara Rp 1 dan Rp 1 miliar.');
+      setState(
+        () => _errorText = 'Masukkan nominal antara Rp 1 dan Rp 1 miliar.',
+      );
       return;
     }
 
@@ -120,23 +138,37 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
       _errorText = null;
     });
 
-    final categoryId = _ensureCategoryForType(selectable);
+    final isAdj = existing?.type == TransactionType.adjustment;
+    final categoryId = isAdj ? null : _ensureCategoryForType(selectable);
+    final selectedCatName = categoryId == null
+        ? null
+        : selectable.where((c) => c.id == categoryId).firstOrNull?.name;
     final rawNote = _noteController.text.trim();
     final note = rawNote.isNotEmpty
         ? rawNote
-        : (_type == TransactionType.income ? 'Pemasukan' : 'Pengeluaran');
+        : (isAdj
+              ? 'Koreksi saldo'
+              : (selectedCatName ??
+                    (_type == TransactionType.income
+                        ? 'Pemasukan'
+                        : 'Pengeluaran')));
+
     final repo = ref.read(repositoryProvider);
     final toastNotifier = ref.read(toastProvider.notifier);
     final mascotReaction = ref.read(mascotReactionTickProvider.notifier);
 
     try {
-      final existing = widget.existing;
       if (existing != null) {
+        final signedAmount = isAdj && existing.amount < 0
+            ? -parsedAmount
+            : parsedAmount;
         await repo.updateTransaction(
           existing.copyWith(
-            type: _type,
-            amount: parsedAmount,
+            type: isAdj ? TransactionType.adjustment : _type,
+            amount: signedAmount,
             categoryId: categoryId,
+            clearCategoryId: isAdj,
+            clearGoalId: existing.goalId != null,
             note: note,
             date: _selectedDate,
           ),
@@ -179,6 +211,11 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
   }
 
   Future<void> _delete(TransactionRecord existing) async {
+    final currentGoalIds = safeLoadedGoalIds(ref.read(goalIdsProvider));
+    if (isLinkedGoalTransaction(existing, currentGoalIds)) {
+      setState(() => _errorText = UiStrings.savingsLockedMessage);
+      return;
+    }
     final repo = ref.read(repositoryProvider);
     final toastNotifier = ref.read(toastProvider.notifier);
     await repo.deleteTransaction(existing.id);
@@ -195,20 +232,20 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
   Widget build(BuildContext context) {
     final existing = widget.existing;
     final colors = context.appColors;
-    if (existing != null && existing.goalId != null) {
+    final loadedGoalIds = safeLoadedGoalIds(ref.watch(goalIdsProvider));
+    final isLockedGoal =
+        existing != null && isLinkedGoalTransaction(existing, loadedGoalIds);
+
+    if (isLockedGoal) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Transaksi Tabungan',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: colors.ink,
-              ),
+            _SheetHeader(
+              title: 'Transaksi Tabungan',
+              onClose: () => Navigator.of(context).pop(),
             ),
             const SizedBox(height: 12),
             Text(
@@ -225,6 +262,7 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
       );
     }
 
+    final isAdj = existing?.type == TransactionType.adjustment;
     final kind = _type == TransactionType.income
         ? CategoryKind.income
         : CategoryKind.expense;
@@ -239,7 +277,7 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
       padding: EdgeInsets.only(
         left: 20,
         right: 20,
-        top: 4,
+        top: 16,
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
       child: SingleChildScrollView(
@@ -247,35 +285,36 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              existing == null ? 'Tambah transaksi' : 'Ubah transaksi',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: colors.ink,
+            _SheetHeader(
+              title: existing == null ? 'Tambah Transaksi' : 'Ubah Transaksi',
+              onClose: () => Navigator.of(context).pop(),
+            ),
+            const SizedBox(height: 14),
+            if (!isAdj) ...[
+              AppSegmentedControl<TransactionType>(
+                variant: AppSegmentedVariant.surfacePill,
+                selectedTextColorFor: (v) =>
+                    v == TransactionType.income ? colors.primary : colors.ink,
+                segments: const [
+                  (value: TransactionType.expense, label: 'Pengeluaran'),
+                  (value: TransactionType.income, label: 'Pemasukan'),
+                ],
+                selected: _type,
+                onChanged: (next) {
+                  setState(() {
+                    _type = next;
+                    _selectedCategoryId = null;
+                  });
+                },
               ),
-            ),
-            const SizedBox(height: 16),
-            AppSegmentedControl<TransactionType>(
-              segments: const [
-                (value: TransactionType.expense, label: 'Pengeluaran'),
-                (value: TransactionType.income, label: 'Pemasukan'),
-              ],
-              selected: _type,
-              onChanged: (next) {
-                setState(() {
-                  _type = next;
-                  _selectedCategoryId = null;
-                });
-              },
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
+            ],
             Text(
               'Nominal',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-                color: colors.muted,
+                color: colors.ink,
               ),
             ),
             const SizedBox(height: 6),
@@ -283,8 +322,14 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
               controller: _amountController,
               keyboardType: TextInputType.text,
               textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                hintText: 'Contoh: 18rb atau 25000',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: colors.ink,
+              ),
+              decoration: InputDecoration(
+                hintText: 'Contoh: 18000 atau 18rb',
+                fillColor: colors.bg,
               ),
               onChanged: (_) {
                 if (_errorText != null) setState(() => _errorText = null);
@@ -298,46 +343,59 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
                   return const SizedBox.shrink();
                 }
                 return Padding(
-                  padding: const EdgeInsets.only(left: 14, top: 6),
+                  padding: const EdgeInsets.only(left: 4, top: 6),
                   child: Text(
-                    'Terbaca: ${formatFull(previewAmount)}',
-                    style: TextStyle(fontSize: 12, color: colors.muted),
+                    formatFull(previewAmount),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: colors.primary,
+                    ),
                   ),
                 );
               },
             ),
-            const SizedBox(height: 16),
-            Text(
-              'Kategori',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: colors.muted,
+            if (!isAdj) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Kategori',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: colors.ink,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: selectable
-                  .map(
-                    (cat) => CategoryChip(
-                      label: cat.name,
-                      iconName: cat.icon,
-                      selected: cat.id == activeCategoryId,
-                      onTap: () =>
-                          setState(() => _selectedCategoryId = cat.id),
-                    ),
-                  )
-                  .toList(),
-            ),
+              const SizedBox(height: 8),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const gap = 8.0;
+                  final tileWidth = (constraints.maxWidth - gap * 2) / 3;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      for (final cat in selectable)
+                        SizedBox(
+                          width: tileWidth,
+                          child: _CategoryGridTile(
+                            category: cat,
+                            selected: cat.id == activeCategoryId,
+                            onTap: () =>
+                                setState(() => _selectedCategoryId = cat.id),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ],
             const SizedBox(height: 16),
             Text(
-              'Catatan (opsional)',
+              'Catatan (opsional, maks 80)',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-                color: colors.muted,
+                color: colors.ink,
               ),
             ),
             const SizedBox(height: 6),
@@ -345,17 +403,59 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
               controller: _noteController,
               maxLength: 80,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                hintText: 'Contoh: Kopi susu di kantin',
+              decoration: InputDecoration(
+                hintText: 'Contoh: Kopi susu kampus',
                 counterText: '',
+                fillColor: colors.bg,
               ),
             ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => _pickDate(openingDate, currentToday),
-              icon: const Icon(Icons.calendar_today_rounded, size: 18),
-              label: Text(
-                'Tanggal: ${formatHistoryDayHeader(_selectedDate, currentToday)} (${formatShortDate(_selectedDate)})',
+            const SizedBox(height: 14),
+            Text(
+              'Tanggal',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: colors.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Material(
+              color: colors.bg,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: colors.borderControl),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => _pickDate(openingDate, currentToday),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${formatHistoryDayHeader(_selectedDate, currentToday)} (${formatShortDate(_selectedDate)})',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: colors.ink,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.calendar_today_rounded,
+                          size: 18,
+                          color: colors.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
             if (_errorText != null) ...[
@@ -364,28 +464,157 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
                 _errorText!,
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: colors.warmInk,
                 ),
               ),
             ],
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: _saving ? null : () => _save(selectable),
-              child: Text(_saving ? 'Menyimpan...' : 'Simpan'),
-            ),
-            if (existing != null) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _saving ? null : () => _delete(existing),
-                icon: Icon(Icons.delete_outline_rounded, color: colors.warmInk),
-                label: Text(
-                  'Hapus transaksi',
-                  style: TextStyle(color: colors.warmInk),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                if (existing != null)
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colors.warmInk,
+                      side: BorderSide(color: colors.warmInk),
+                      minimumSize: const Size(48, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                    onPressed: _saving ? null : () => _delete(existing),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                    label: const Text('Hapus'),
+                  ),
+                const Spacer(),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  child: const Text('Batal'),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                  onPressed: _saving ? null : () => _save(selectable),
+                  child: Text(_saving ? 'Menyimpan...' : 'Simpan'),
+                ),
+              ],
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetHeader extends StatelessWidget {
+  const _SheetHeader({required this.title, required this.onClose});
+
+  final String title;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: colors.ink,
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 44,
+          height: 44,
+          child: IconButton.outlined(
+            tooltip: 'Tutup panel',
+            style: IconButton.styleFrom(
+              side: BorderSide(color: colors.border),
+              padding: EdgeInsets.zero,
+            ),
+            onPressed: onClose,
+            icon: Icon(Icons.close_rounded, size: 20, color: colors.ink),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CategoryGridTile extends StatelessWidget {
+  const _CategoryGridTile({
+    required this.category,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final CategoryRecord category;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final radius = BorderRadius.circular(16);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? colors.primaryTint : colors.bg,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: selected ? colors.primary : colors.border,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Row(
+                children: [
+                  CategoryIconBadge(category: category, size: 28, iconSize: 15),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      category.name,
+                      maxLines: 2,
+                      softWrap: true,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.15,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: colors.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
