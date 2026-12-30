@@ -248,31 +248,73 @@ class TanggalTuaRepository {
         .map((rows) => rows.map(mapTransaction).toList());
   }
 
+  Stream<List<TransactionRecord>> watchTransactionsInDateRange(
+    String startDate,
+    String endDate,
+  ) {
+    return watchTransactions(startDate: startDate, endDate: endDate);
+  }
+
   Stream<List<TransactionRecord>> watchTransactions({
     TransactionType? filterType,
     bool includeSignedAdjustments = false,
+    String? categoryId,
+    String? startDate,
+    String? endDate,
   }) {
     final query = db.select(db.transactions);
-    if (filterType != null) {
-      if (includeSignedAdjustments && filterType == TransactionType.expense) {
-        query.where(
-          (t) =>
-              t.type.equals(TransactionType.expense.name) |
-              (t.type.equals(TransactionType.adjustment.name) &
-                  t.amount.isSmallerThanValue(0)),
-        );
-      } else if (includeSignedAdjustments &&
-          filterType == TransactionType.income) {
-        query.where(
-          (t) =>
-              t.type.equals(TransactionType.income.name) |
-              (t.type.equals(TransactionType.adjustment.name) &
-                  t.amount.isBiggerThanValue(0)),
-        );
-      } else {
-        query.where((t) => t.type.equals(filterType.name));
+    query.where((t) {
+      Expression<bool>? expr;
+      void and(Expression<bool> cond) {
+        expr = expr == null ? cond : (expr! & cond);
       }
-    }
+
+      if (filterType != null) {
+        if (includeSignedAdjustments && filterType == TransactionType.expense) {
+          and(
+            t.type.equals(TransactionType.expense.name) |
+                (t.type.equals(TransactionType.adjustment.name) &
+                    t.amount.isSmallerThanValue(0)),
+          );
+        } else if (includeSignedAdjustments &&
+            filterType == TransactionType.income) {
+          and(
+            t.type.equals(TransactionType.income.name) |
+                (t.type.equals(TransactionType.adjustment.name) &
+                    t.amount.isBiggerThanValue(0)),
+          );
+        } else {
+          and(t.type.equals(filterType.name));
+        }
+      }
+
+      if (categoryId != null) {
+        if (categoryId == 'cat-lainnya-expense') {
+          and(
+            t.categoryId.equals(categoryId) |
+                (t.categoryId.isNull() &
+                    t.type.equals(TransactionType.expense.name)),
+          );
+        } else if (categoryId == 'cat-lainnya-income') {
+          and(
+            t.categoryId.equals(categoryId) |
+                (t.categoryId.isNull() &
+                    t.type.equals(TransactionType.income.name)),
+          );
+        } else {
+          and(t.categoryId.equals(categoryId));
+        }
+      }
+
+      if (startDate != null) {
+        and(t.date.isBiggerOrEqualValue(startDate));
+      }
+      if (endDate != null) {
+        and(t.date.isSmallerOrEqualValue(endDate));
+      }
+
+      return expr ?? const Constant(true);
+    });
     query.orderBy([
       (t) => OrderingTerm.desc(t.date),
       (t) => OrderingTerm.desc(t.occurredAt),

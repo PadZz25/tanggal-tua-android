@@ -144,6 +144,45 @@ class MascotReactionNotifier extends Notifier<int> {
 
 enum HistoryFilter { all, expense, income }
 
+class HistoryQueryFilter {
+  const HistoryQueryFilter({
+    this.categoryId,
+    this.startDate,
+    this.endDate,
+  });
+
+  final String? categoryId;
+  final String? startDate;
+  final String? endDate;
+
+  bool get isEmpty =>
+      categoryId == null && startDate == null && endDate == null;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HistoryQueryFilter &&
+          categoryId == other.categoryId &&
+          startDate == other.startDate &&
+          endDate == other.endDate;
+
+  @override
+  int get hashCode => Object.hash(categoryId, startDate, endDate);
+}
+
+final historyQueryFilterProvider =
+    NotifierProvider<HistoryQueryFilterNotifier, HistoryQueryFilter>(
+      HistoryQueryFilterNotifier.new,
+    );
+
+class HistoryQueryFilterNotifier extends Notifier<HistoryQueryFilter> {
+  @override
+  HistoryQueryFilter build() => const HistoryQueryFilter();
+
+  void setFilter(HistoryQueryFilter filter) => state = filter;
+  void clear() => state = const HistoryQueryFilter();
+}
+
 final historyFilterProvider =
     NotifierProvider<HistoryFilterNotifier, HistoryFilter>(
       HistoryFilterNotifier.new,
@@ -211,6 +250,7 @@ final filteredTransactionsProvider =
       ref,
       filter,
     ) {
+      final queryFilter = ref.watch(historyQueryFilterProvider);
       final type = switch (filter) {
         HistoryFilter.all => null,
         HistoryFilter.expense => TransactionType.expense,
@@ -221,6 +261,9 @@ final filteredTransactionsProvider =
           .watchTransactions(
             filterType: type,
             includeSignedAdjustments: true,
+            categoryId: queryFilter.categoryId,
+            startDate: queryFilter.startDate,
+            endDate: queryFilter.endDate,
           );
     });
 

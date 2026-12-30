@@ -5,7 +5,10 @@ import 'package:tanggaltua/data/database.dart';
 import 'package:tanggaltua/data/repositories.dart';
 import 'package:tanggaltua/data/seed.dart';
 import 'package:tanggaltua/domain/allowance.dart';
+import 'package:tanggaltua/domain/dates.dart';
+import 'package:tanggaltua/domain/insights.dart';
 import 'package:tanggaltua/domain/models.dart';
+import 'package:tanggaltua/domain/summary.dart';
 
 void main() {
   late AppDatabase db;
@@ -273,5 +276,110 @@ void main() {
         .first;
     expect(sqlIncomeWithAdj.map((t) => t.id), contains('adj-pos'));
     expect(sqlIncomeWithAdj.map((t) => t.id), isNot(contains('adj-neg')));
+
+    // Date-range and category filtering (including null fallback for cat-lainnya-expense)
+    await db.into(db.transactions).insert(
+          transactionToCompanion(
+            const TransactionRecord(
+              id: 'null-cat-exp',
+              type: TransactionType.expense,
+              amount: 9000,
+              categoryId: null,
+              note: 'Tanpa kategori',
+              date: '2026-12-20',
+              occurredAt: '2026-12-20T12:00:00Z',
+              source: TransactionSource.form,
+              createdAt: '2026-12-20T12:00:00Z',
+              updatedAt: '2026-12-20T12:00:00Z',
+            ),
+          ),
+        );
+    final sqlRange = await repo
+        .watchTransactionsInDateRange('2026-12-15', '2026-12-20')
+        .first;
+    final dartRange = (await repo.getAllTransactions())
+        .where((t) => t.date.compareTo('2026-12-15') >= 0 && t.date.compareTo('2026-12-20') <= 0)
+        .toList();
+    expect(sqlRange, dartRange);
+
+    final sqlNullCat = await repo
+        .watchTransactions(
+          categoryId: 'cat-lainnya-expense',
+          startDate: '2026-12-15',
+          endDate: '2026-12-28',
+        )
+        .first;
+    expect(sqlNullCat.map((t) => t.id), ['null-cat-exp']);
+  });
+
+  test('benchmark: 1000 transactions Ringkasan range query + summarize + insights', () async {
+    final cats = ['cat-makan', 'cat-jajan', 'cat-transport', 'cat-paketan'];
+    final rows = <TransactionsCompanion>[];
+    for (var i = 0; i < 1000; i++) {
+      final date = addDays('2026-12-28', -(i % 120));
+      final isIncome = i % 10 == 0;
+      rows.add(
+        TransactionsCompanion.insert(
+          id: 'bench-$i',
+          type: isIncome ? 'income' : 'expense',
+          amount: isIncome ? 150000 : 10000 + (i % 7) * 5000,
+          categoryId: Value(isIncome ? 'cat-kiriman-ortu' : cats[i % cats.length]),
+          note: 'Dummy $i',
+          date: date,
+          occurredAt: '${date}T10:${(i % 60).toString().padLeft(2, '0')}:00Z',
+          source: 'quick',
+          createdAt: '${date}T10:00:00Z',
+          updatedAt: '${date}T10:00:00Z',
+        ),
+      );
+    }
+    await db.batch((b) => b.insertAll(db.transactions, rows));
+
+    final curRange = getPeriodRange(PeriodKind.month, '2026-12-28');
+    final prevRange = shiftPeriod(curRange, -1);
+    final sw = Stopwatch()..start();
+    final windowRows = await repo
+        .watchTransactionsInDateRange(prevRange.start, curRange.end)
+        .first;
+    final curSum = summarize(
+      transactions: windowRows,
+      range: curRange,
+      today: '2026-12-28',
+      openingDate: '2026-08-01',
+      existingGoalIds: const {},
+    );
+    final prevSum = summarize(
+      transactions: windowRows,
+      range: prevRange,
+      today: '2026-12-28',
+      openingDate: '2026-08-01',
+      existingGoalIds: const {},
+    );
+    final cmp = comparePeriods(curSum, prevSum, '2026-12-28');
+    final ins = generateInsights(
+      transactions: windowRows,
+      currentSummary: curSum,
+      previousRange: prevRange,
+      categoryNames: const {
+        'cat-makan': 'Makan',
+        'cat-jajan': 'Jajan',
+        'cat-transport': 'Transport',
+        'cat-paketan': 'Paketan',
+      },
+      today: '2026-12-28',
+      openingDate: '2026-08-01',
+      currentBalance: 450000,
+      daysLeft: 4,
+      existingGoalIds: const {},
+    );
+    sw.stop();
+
+    // ignore: avoid_print
+    print(
+      'BENCHMARK 1000tx Ringkasan: window=${windowRows.length} rows, total=${sw.elapsedMilliseconds}ms (${sw.elapsedMicroseconds}us), insights=${ins.length}, cmp=${cmp.text}',
+    );
+    expect(windowRows.length, greaterThan(0));
+    expect(curSum.totalExpense, greaterThan(0));
+    expect(sw.elapsedMilliseconds, lessThan(500));
   });
 }

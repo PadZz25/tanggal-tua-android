@@ -17,14 +17,37 @@ import '../transactions/transaction_sheet.dart';
 class HistoryScreen extends ConsumerWidget {
   const HistoryScreen({super.key});
 
+  String? _buildQueryChipLabel(
+    HistoryQueryFilter queryFilter,
+    Map<String, CategoryRecord> catMap,
+  ) {
+    if (queryFilter.isEmpty) return null;
+    final parts = <String>[];
+    if (queryFilter.categoryId != null) {
+      parts.add(catMap[queryFilter.categoryId]?.name ?? 'Kategori');
+    }
+    final start = queryFilter.startDate;
+    final end = queryFilter.endDate;
+    if (start != null && end != null) {
+      parts.add(formatDateRangeLabel(start, end));
+    } else if (start != null) {
+      parts.add('Dari ${formatShortDate(start)}');
+    } else if (end != null) {
+      parts.add('Sampai ${formatShortDate(end)}');
+    }
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
     final filter = ref.watch(historyFilterProvider);
+    final queryFilter = ref.watch(historyQueryFilterProvider);
     final itemsAsync = ref.watch(historyListItemsProvider);
     final currentToday = ref.watch(todayProvider);
     final catMap = ref.watch(categoryMapProvider);
     final loadedGoalIds = safeLoadedGoalIds(ref.watch(goalIdsProvider));
+    final chipLabel = _buildQueryChipLabel(queryFilter, catMap);
 
     return SafeArea(
       child: Column(
@@ -106,6 +129,56 @@ class HistoryScreen extends ConsumerWidget {
                         .read(historyFilterProvider.notifier)
                         .setFilter(next),
                   ),
+                  if (chipLabel != null) ...[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Semantics(
+                        button: true,
+                        label: 'Hapus filter $chipLabel',
+                        excludeSemantics: true,
+                        child: Material(
+                          color: colors.primaryTint,
+                          shape: StadiumBorder(
+                            side: BorderSide(color: colors.primary),
+                          ),
+                          child: InkWell(
+                            customBorder: const StadiumBorder(),
+                            onTap: () => ref
+                                .read(historyQueryFilterProvider.notifier)
+                                .clear(),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 44),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      chipLabel,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: colors.primary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      Icons.close_rounded,
+                                      size: 16,
+                                      color: colors.primary,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

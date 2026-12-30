@@ -225,4 +225,99 @@ void main() {
     expect(find.text('Tabungan'), findsNothing);
     expect(find.text('Keluar −50rb'), findsOneWidget);
   });
+
+  testWidgets('HistoryScreen applies HistoryQueryFilter chip and clears on tap', (
+    tester,
+  ) async {
+    final db = await _createDb();
+    addTearDown(db.close);
+
+    final t1 = DateTime(2026, 11, 18, 12, 0).toIso8601String();
+    final t2 = DateTime(2026, 11, 19, 12, 0).toIso8601String();
+    final t3 = DateTime(2026, 11, 10, 12, 0).toIso8601String();
+    await db.batch((b) {
+      b.insertAll(db.transactions, [
+        TransactionsCompanion.insert(
+          id: 'm1',
+          type: 'expense',
+          amount: 20000,
+          categoryId: const Value('cat-makan'),
+          note: 'Warteg minggu ini',
+          date: '2026-11-18',
+          occurredAt: t1,
+          source: 'quick',
+          createdAt: t1,
+          updatedAt: t1,
+        ),
+        TransactionsCompanion.insert(
+          id: 'j1',
+          type: 'expense',
+          amount: 12000,
+          categoryId: const Value('cat-jajan'),
+          note: 'Es kopi',
+          date: '2026-11-19',
+          occurredAt: t2,
+          source: 'quick',
+          createdAt: t2,
+          updatedAt: t2,
+        ),
+        TransactionsCompanion.insert(
+          id: 'm-old',
+          type: 'expense',
+          amount: 25000,
+          categoryId: const Value('cat-makan'),
+          note: 'Warteg minggu lalu',
+          date: '2026-11-10',
+          occurredAt: t3,
+          source: 'quick',
+          createdAt: t3,
+          updatedAt: t3,
+        ),
+      ]);
+    });
+
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        todayProvider.overrideWith(_FixedToday.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(historyQueryFilterProvider.notifier).setFilter(
+      const HistoryQueryFilter(
+        categoryId: 'cat-makan',
+        startDate: '2026-11-16',
+        endDate: '2026-11-22',
+      ),
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: appLightTheme,
+          home: const Scaffold(
+            body: Stack(
+              children: [
+                HistoryScreen(),
+                AppToastOverlay(bottomOffset: 14),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Makan · 16\u201322 Nov'), findsOneWidget);
+    expect(find.text('Warteg minggu ini'), findsOneWidget);
+    expect(find.text('Es kopi'), findsNothing);
+    expect(find.text('Warteg minggu lalu'), findsNothing);
+
+    await tester.tap(find.text('Makan · 16\u201322 Nov'));
+    await tester.pumpAndSettle();
+    expect(find.text('Makan · 16\u201322 Nov'), findsNothing);
+    expect(find.text('Es kopi'), findsOneWidget);
+    expect(find.text('Warteg minggu lalu'), findsOneWidget);
+  });
 }
