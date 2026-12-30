@@ -552,9 +552,75 @@ class TanggalTuaRepository {
     return rows.map(mapGoal).toList();
   }
 
+  Stream<Set<String>> watchLoggedTransactionDates() {
+    return db
+        .customSelect(
+          "SELECT DISTINCT date FROM transactions WHERE type IN ('expense', 'income')",
+          readsFrom: {db.transactions},
+        )
+        .watch()
+        .map((rows) => rows.map((r) => r.read<String>('date')).toSet());
+  }
+
+  Future<Set<String>> getLoggedTransactionDates() async {
+    final rows = await db
+        .customSelect(
+          "SELECT DISTINCT date FROM transactions WHERE type IN ('expense', 'income')",
+          readsFrom: {db.transactions},
+        )
+        .get();
+    return rows.map((r) => r.read<String>('date')).toSet();
+  }
+
+  Stream<List<DayMarkRecord>> watchDayMarks() {
+    return db
+        .select(db.dayMarks)
+        .watch()
+        .map((rows) => rows.map(mapDayMark).toList());
+  }
+
   Future<List<DayMarkRecord>> getAllDayMarks() async {
     final rows = await db.select(db.dayMarks).get();
     return rows.map(mapDayMark).toList();
+  }
+
+  Future<DayMarkRecord> markNoSpendDay(String date) async {
+    final record = DayMarkRecord(
+      date: date,
+      kind: 'no_spend',
+      createdAt: DateTime.now().toIso8601String(),
+    );
+    await db
+        .into(db.dayMarks)
+        .insertOnConflictUpdate(
+          DayMarksCompanion.insert(
+            date: record.date,
+            kind: Value(record.kind),
+            createdAt: record.createdAt,
+          ),
+        );
+    return record;
+  }
+
+  Future<void> restoreDayMark(DayMarkRecord mark) async {
+    await db
+        .into(db.dayMarks)
+        .insertOnConflictUpdate(
+          DayMarksCompanion.insert(
+            date: mark.date,
+            kind: Value(mark.kind),
+            createdAt: mark.createdAt,
+          ),
+        );
+  }
+
+  Future<DayMarkRecord?> removeDayMark(String date) async {
+    final existing = await (db.select(
+      db.dayMarks,
+    )..where((d) => d.date.equals(date))).getSingleOrNull();
+    if (existing == null) return null;
+    await (db.delete(db.dayMarks)..where((d) => d.date.equals(date))).go();
+    return mapDayMark(existing);
   }
 
   Future<List<BudgetRecord>> getAllBudgets() async {

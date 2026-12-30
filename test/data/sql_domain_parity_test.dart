@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tanggaltua/data/database.dart';
@@ -8,6 +8,7 @@ import 'package:tanggaltua/domain/allowance.dart';
 import 'package:tanggaltua/domain/dates.dart';
 import 'package:tanggaltua/domain/insights.dart';
 import 'package:tanggaltua/domain/models.dart';
+import 'package:tanggaltua/domain/streak.dart';
 import 'package:tanggaltua/domain/summary.dart';
 
 void main() {
@@ -381,5 +382,101 @@ void main() {
     expect(windowRows.length, greaterThan(0));
     expect(curSum.totalExpense, greaterThan(0));
     expect(sw.elapsedMilliseconds, lessThan(500));
+  });
+
+  test('SQL logged transaction dates and day_marks CRUD match domain streak', () async {
+    const today = '2026-12-28';
+    await db.batch((b) {
+      b.insertAll(db.transactions, [
+        transactionToCompanion(
+          TransactionRecord(
+            id: 's-1',
+            type: TransactionType.expense,
+            amount: 10000,
+            categoryId: 'cat-makan',
+            note: 'Makan',
+            date: addDays(today, -3),
+            occurredAt: '${addDays(today, -3)}T10:00:00Z',
+            source: TransactionSource.quick,
+            createdAt: '${addDays(today, -3)}T10:00:00Z',
+            updatedAt: '${addDays(today, -3)}T10:00:00Z',
+          ),
+        ),
+        transactionToCompanion(
+          TransactionRecord(
+            id: 's-2',
+            type: TransactionType.income,
+            amount: 100000,
+            categoryId: 'cat-kiriman-ortu',
+            goalId: 'goal-1',
+            note: 'Tarik target',
+            date: addDays(today, -2),
+            occurredAt: '${addDays(today, -2)}T10:00:00Z',
+            source: TransactionSource.form,
+            createdAt: '${addDays(today, -2)}T10:00:00Z',
+            updatedAt: '${addDays(today, -2)}T10:00:00Z',
+          ),
+        ),
+        transactionToCompanion(
+          TransactionRecord(
+            id: 's-adj',
+            type: TransactionType.adjustment,
+            amount: 5000,
+            categoryId: null,
+            note: 'Koreksi',
+            date: addDays(today, -1),
+            occurredAt: '${addDays(today, -1)}T10:00:00Z',
+            source: TransactionSource.form,
+            createdAt: '${addDays(today, -1)}T10:00:00Z',
+            updatedAt: '${addDays(today, -1)}T10:00:00Z',
+          ),
+        ),
+      ]);
+    });
+
+    final yesterday = addDays(today, -1);
+    final markedYesterday = await repo.markNoSpendDay(yesterday);
+    final markedToday = await repo.markNoSpendDay(today);
+
+    final txDates = await repo.watchLoggedTransactionDates().first;
+    final txDatesOnce = await repo.getLoggedTransactionDates();
+    final marks = await repo.watchDayMarks().first;
+    final allTxs = await repo.getAllTransactions();
+
+    expect(txDates, txDatesOnce);
+    expect(txDates, {addDays(today, -3), addDays(today, -2)});
+
+    final sqlSummary = computeStreakFromDates(
+      loggedDates: {
+        ...txDates,
+        for (final m in marks)
+          if (m.kind == 'no_spend') m.date,
+      },
+      today: today,
+    );
+    final domainSummary = computeStreak(
+      transactions: allTxs,
+      dayMarks: marks,
+      today: today,
+    );
+    expect(sqlSummary, domainSummary);
+    expect(sqlSummary.currentStreak, 4);
+
+    // removeDayMark returns removed record and null when missing
+    final removed = await repo.removeDayMark(today);
+    expect(removed, markedToday);
+    expect(await repo.removeDayMark(today), isNull);
+
+    // restoreDayMark keeps exact original createdAt
+    await repo.restoreDayMark(removed!);
+    final afterRestore = await repo.getAllDayMarks();
+    expect(
+      afterRestore.firstWhere((m) => m.date == today).createdAt,
+      markedToday.createdAt,
+    );
+    expect(
+      afterRestore.firstWhere((m) => m.date == yesterday),
+      markedYesterday,
+    );
   });
 }

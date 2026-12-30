@@ -9,6 +9,7 @@ import '../domain/insights.dart';
 import '../domain/models.dart';
 import '../domain/parser/keywords.dart';
 import '../domain/savings.dart';
+import '../domain/streak.dart';
 import '../domain/summary.dart';
 import 'database.dart';
 import 'repositories.dart';
@@ -143,6 +144,42 @@ class MascotReactionNotifier extends Notifier<int> {
 
   void trigger() => state++;
 }
+
+final mascotCelebrationProvider =
+    NotifierProvider<MascotCelebrationNotifier, MascotCelebration?>(
+      MascotCelebrationNotifier.new,
+    );
+
+class MascotCelebrationNotifier extends Notifier<MascotCelebration?> {
+  @override
+  MascotCelebration? build() => null;
+
+  void show(MascotCelebration celebration) => state = celebration;
+
+  void clear() {
+    if (state != null) state = null;
+  }
+}
+
+final dayMarksProvider = StreamProvider<List<DayMarkRecord>>((ref) {
+  return ref.watch(repositoryProvider).watchDayMarks();
+});
+
+final loggedTransactionDatesProvider = StreamProvider<Set<String>>((ref) {
+  return ref.watch(repositoryProvider).watchLoggedTransactionDates();
+});
+
+final streakProvider = Provider<StreakSummary>((ref) {
+  final txDates = ref.watch(loggedTransactionDatesProvider).value ?? const {};
+  final dayMarks = ref.watch(dayMarksProvider).value ?? const [];
+  final today = ref.watch(todayProvider);
+  final merged = <String>{
+    ...txDates,
+    for (final m in dayMarks)
+      if (m.kind == 'no_spend') m.date,
+  };
+  return computeStreakFromDates(loggedDates: merged, today: today);
+});
 
 enum HistoryFilter { all, expense, income }
 

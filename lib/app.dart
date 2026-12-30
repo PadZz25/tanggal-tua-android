@@ -54,7 +54,11 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
     if (!mounted) return;
     final previousToday = ref.read(todayProvider);
     ref.read(todayProvider.notifier).refresh();
-    if (forcePaydayCheck || ref.read(todayProvider) != previousToday) {
+    final dateChanged = ref.read(todayProvider) != previousToday;
+    if (dateChanged) {
+      ref.read(mascotCelebrationProvider.notifier).clear();
+    }
+    if (forcePaydayCheck || dateChanged) {
       unawaited(_checkPaydayRoll());
     }
     _scheduleMidnightTimer();
