@@ -40,12 +40,14 @@ Future<AppDatabase> _createDb() async {
   return db;
 }
 
-Widget _host(
+Widget _modalHost(
   AppDatabase db, {
+  Key? scopeKey,
   TransactionRecord? existing,
   Stream<Set<String>> Function(Ref ref)? goalIdsOverride,
 }) {
   return ProviderScope(
+    key: scopeKey,
     overrides: [
       databaseProvider.overrideWithValue(db),
       todayProvider.overrideWith(_FixedToday.new),
@@ -55,8 +57,13 @@ Widget _host(
     child: MaterialApp(
       theme: appLightTheme,
       home: Scaffold(
-        body: SingleChildScrollView(
-          child: TransactionSheet(existing: existing),
+        body: Builder(
+          builder: (ctx) => Center(
+            child: ElevatedButton(
+              onPressed: () => showTransactionSheet(ctx, existing: existing),
+              child: const Text('Buka Sheet'),
+            ),
+          ),
         ),
       ),
     ),
@@ -72,7 +79,8 @@ void main() {
       final db = await _createDb();
       addTearDown(db.close);
 
-      await tester.pumpWidget(_host(db));
+      await tester.pumpWidget(_modalHost(db));
+      await tester.tap(find.text('Buka Sheet'));
       await tester.pumpAndSettle();
 
       // Grid contains Transport with no ellipsis truncation
@@ -90,7 +98,9 @@ void main() {
       expect(txs.first.categoryId, 'cat-makan');
       expect(txs.first.note, 'Makan');
 
-      // Switch to income -> defaults to Kiriman ortu
+      // Re-open sheet and switch to income -> defaults to Kiriman ortu
+      await tester.tap(find.text('Buka Sheet'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Pemasukan'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, '250rb');
@@ -137,7 +147,8 @@ void main() {
           ),
         );
 
-    await tester.pumpWidget(_host(db, existing: adj));
+    await tester.pumpWidget(_modalHost(db, existing: adj));
+    await tester.tap(find.text('Buka Sheet'));
     await tester.pumpAndSettle();
 
     expect(find.text('Pengeluaran'), findsNothing);
@@ -180,36 +191,43 @@ void main() {
     final pendingController = StreamController<Set<String>>();
     addTearDown(pendingController.close);
     await tester.pumpWidget(
-      _host(
+      _modalHost(
         db,
+        scopeKey: const ValueKey('loading'),
         existing: linkedTx,
         goalIdsOverride: (_) => pendingController.stream,
       ),
     );
+    await tester.tap(find.text('Buka Sheet'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Transaksi Tabungan'), findsOneWidget);
     expect(find.text(UiStrings.savingsLockedMessage), findsOneWidget);
 
     // Error state -> locked (fail-closed)
     await tester.pumpWidget(
-      _host(
+      _modalHost(
         db,
+        scopeKey: const ValueKey('error'),
         existing: linkedTx,
         goalIdsOverride: (_) => Stream.error(Exception('db fail')),
       ),
     );
+    await tester.tap(find.text('Buka Sheet'));
     await tester.pumpAndSettle();
     expect(find.text('Transaksi Tabungan'), findsOneWidget);
     expect(find.text(UiStrings.savingsLockedMessage), findsOneWidget);
 
     // Active goal present -> locked
     await tester.pumpWidget(
-      _host(
+      _modalHost(
         db,
+        scopeKey: const ValueKey('active'),
         existing: linkedTx,
         goalIdsOverride: (_) => Stream.value({'goal-1'}),
       ),
     );
+    await tester.tap(find.text('Buka Sheet'));
     await tester.pumpAndSettle();
     expect(find.text('Transaksi Tabungan'), findsOneWidget);
   });
@@ -249,7 +267,8 @@ void main() {
           ),
         );
 
-    await tester.pumpWidget(_host(db, existing: orphanTx));
+    await tester.pumpWidget(_modalHost(db, existing: orphanTx));
+    await tester.tap(find.text('Buka Sheet'));
     await tester.pumpAndSettle();
 
     expect(find.text('Ubah Transaksi'), findsOneWidget);
