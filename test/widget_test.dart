@@ -93,15 +93,18 @@ void main() {
     await tester.pumpAndSettle();
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.themeMode, ThemeMode.dark);
-    await tester.drag(
-      find.descendant(
-        of: find.byType(SettingsScreen),
-        matching: find.byType(ListView),
-      ),
-      const Offset(0, -800),
+    await tester.scrollUntilVisible(
+      find.text('Tanggal Tua · Versi 0.2.0+4'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Versi 0.2.0+4'), findsOneWidget);
+    expect(find.text('Tanggal Tua · Versi 0.2.0+4'), findsOneWidget);
   });
 
   testWidgets('Batalkan toast auto-dismisses after 5 seconds without swipe', (

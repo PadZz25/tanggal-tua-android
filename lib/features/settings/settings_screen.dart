@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:drift/drift.dart' show Value;
 import 'package:file_picker/file_picker.dart';
@@ -18,15 +19,47 @@ import '../../domain/models.dart';
 import '../../domain/money.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
+import '../../widgets/mascot.dart';
+import '../../widgets/payday_schedule_control.dart';
 import '../../widgets/segmented_control.dart';
 
-void _showSettingsSnack(BuildContext context, String message) {
-  if (!context.mounted) return;
-  final messenger = ScaffoldMessenger.of(context);
-  messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
-    SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
+Future<bool> showReplaceImportConfirmDialog(BuildContext context) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      scrollable: true,
+      title: const Text('Ganti semua data?'),
+      contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Seluruh transaksi, template, target, anggaran, dan pengaturan di perangkat ini akan diganti dengan isi berkas cadangan.',
+          ),
+          const SizedBox(height: 20),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: ctx.appColors.warm,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(48, 48),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Ya, ganti semua'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(48, 48),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+        ],
+      ),
+    ),
   );
+  return result == true;
 }
 
 class SettingsScreen extends ConsumerWidget {
@@ -43,27 +76,82 @@ class SettingsScreen extends ConsumerWidget {
     return SafeArea(
       child: ListView(
         key: const PageStorageKey<String>('settings_list'),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
         children: [
           Text(
             'Pengaturan',
             style: TextStyle(
-              fontSize: 22,
+              fontSize: 20,
               fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
               color: colors.ink,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Sesuaikan tampilan, jadwal kiriman, saldo, dan cadangan datamu.',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: colors.muted,
             ),
           ),
           const SizedBox(height: 16),
           const _ThemeSection(),
-          const SizedBox(height: 20),
-          const _FinanceSection(),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+          const _PaydaySection(),
+          const SizedBox(height: 16),
+          const _BalanceAdjustmentSection(),
+          const SizedBox(height: 16),
+          const _TanggalTuaThresholdSection(),
+          const SizedBox(height: 16),
           const _TemplatesSection(),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           const _DataSection(),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           const _AboutSection(),
         ],
+      ),
+    );
+  }
+}
+
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+}
+
+class _CardTitle extends StatelessWidget {
+  const _CardTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w800,
+        color: context.appColors.ink,
       ),
     );
   }
@@ -77,377 +165,449 @@ class _ThemeSection extends ConsumerWidget {
     final theme =
         ref.watch(settingsProvider.select((s) => s.value?.theme)) ??
         ThemePreference.system;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _SettingsCard(
       children: [
-        const _SectionTitle('Tampilan'),
-        const SizedBox(height: 8),
+        const _CardTitle('Tampilan'),
+        const SizedBox(height: 12),
         AppSegmentedControl<ThemePreference>(
+          variant: AppSegmentedVariant.primaryChecked,
           segments: const [
             (value: ThemePreference.system, label: 'Sistem'),
             (value: ThemePreference.light, label: 'Terang'),
             (value: ThemePreference.dark, label: 'Gelap'),
           ],
           selected: theme,
-          onChanged: (next) => ref
-              .read(repositoryProvider)
-              .updateSettings(
-                SettingsEntriesCompanion(theme: Value(next.name)),
-              ),
+          onChanged: (next) async {
+            await ref.read(repositoryProvider).updateSettings(
+              SettingsEntriesCompanion(theme: Value(next.name)),
+            );
+            ref
+                .read(toastProvider.notifier)
+                .show(message: 'Tema tampilan diperbarui');
+          },
         ),
       ],
     );
   }
 }
 
-class _FinanceSection extends ConsumerWidget {
-  const _FinanceSection();
-
-  String _repeatLabel(
-    PaydayRepeat repeat,
-    String nextPayday,
-    int? paydayDay,
-    int? paydayWeekday,
-  ) {
-    return switch (repeat) {
-      PaydayRepeat.none => 'Sekali saja',
-      PaydayRepeat.monthly =>
-        'Ulangi tiap bulan (tgl ${paydayDay ?? parseDateParts(nextPayday).day})',
-      PaydayRepeat.weekly =>
-        'Ulangi tiap minggu (${daysFullId[(paydayWeekday ?? getIsoWeekday(nextPayday)) - 1]})',
-    };
-  }
-
-  Future<void> _editPayday(
-    BuildContext context,
-    WidgetRef ref,
-    ({
-      String nextPayday,
-      PaydayRepeat repeat,
-      int? paydayDay,
-      int? paydayWeekday,
-    }) schedule,
-  ) async {
-    final currentToday = ref.read(todayProvider);
-    var nextPayday = schedule.nextPayday;
-    var repeat = schedule.repeat;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      sheetAnimationStyle: sheetAnimationStyleFor(context),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final colors = ctx.appColors;
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Jadwal kiriman',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: colors.ink,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Card(
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.calendar_today_rounded,
-                      color: colors.primary,
-                    ),
-                    title: Text(
-                      formatWeekdayShortDate(nextPayday),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink,
-                      ),
-                    ),
-                    trailing: const Text('Ubah'),
-                    onTap: () async {
-                      final tomorrow = dateFromString(addDays(currentToday, 1));
-                      final initial = dateFromString(nextPayday);
-                      final picked = await showDatePicker(
-                        context: ctx,
-                        initialDate:
-                            initial.isBefore(tomorrow) ? tomorrow : initial,
-                        firstDate: tomorrow,
-                        lastDate: DateTime(tomorrow.year + 2, 12, 31),
-                      );
-                      if (picked != null) {
-                        setModalState(() => nextPayday = toDateString(picked));
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Card(
-                  child: SwitchListTile(
-                    title: const Text(
-                      'Ulangi tiap bulan',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: repeat == PaydayRepeat.weekly
-                        ? const Text(
-                            'Saat ini memakai jadwal mingguan dari cadangan.',
-                          )
-                        : null,
-                    value: repeat == PaydayRepeat.monthly,
-                    onChanged: (val) => setModalState(
-                      () => repeat =
-                          val ? PaydayRepeat.monthly : PaydayRepeat.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: () async {
-                    final day = repeat == PaydayRepeat.monthly
-                        ? parseDateParts(nextPayday).day
-                        : null;
-                    final weekday = repeat == PaydayRepeat.weekly
-                        ? (schedule.paydayWeekday ?? getIsoWeekday(nextPayday))
-                        : null;
-                    await ref.read(repositoryProvider).updateSettings(
-                          SettingsEntriesCompanion(
-                            nextPayday: Value(nextPayday),
-                            paydayRepeat: Value(repeat.name),
-                            paydayDay: Value(day),
-                            paydayWeekday: Value(weekday),
-                          ),
-                        );
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                    if (context.mounted) {
-                      _showSettingsSnack(context, 'Jadwal kiriman diperbarui');
-                    }
-                  },
-                  child: const Text('Simpan'),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _adjustBalance(BuildContext context, WidgetRef ref) async {
-    final homeState = ref.read(homeStateProvider);
-    final currentToday = ref.read(todayProvider);
-    if (homeState == null) return;
-    final ctrl = TextEditingController(
-      text: homeState.currentBalance.toString(),
-    );
-    String? error;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final parsed = parseNominalInput(ctrl.text);
-          return AlertDialog(
-            title: const Text('Koreksi saldo'),
-            actionsOverflowButtonSpacing: 8,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Saldo tercatat saat ini: ${formatFull(homeState.currentBalance)}. Masukkan jumlah uang yang benar-benar ada.',
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: ctrl,
-                  decoration: InputDecoration(
-                    labelText: 'Saldo asli',
-                    helperText: parsed != null
-                        ? 'Terbaca: ${formatFull(parsed)}'
-                        : null,
-                    errorText: error,
-                  ),
-                  onChanged: (_) => setDialogState(() => error = null),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Batal'),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final raw = ctrl.text.trim();
-                  final isNeg = raw.startsWith('-') || raw.startsWith(minusSign);
-                  final cleaned = isNeg ? raw.substring(1) : raw;
-                  final mag = parseNominalInput(cleaned);
-                  if (mag == null || mag > maxAmount) {
-                    setDialogState(() => error = 'Nominal belum valid.');
-                    return;
-                  }
-                  final target = isNeg ? -mag : mag;
-                  await ref.read(repositoryProvider).addBalanceAdjustment(
-                        currentBalance: homeState.currentBalance,
-                        targetBalance: target,
-                        date: currentToday,
-                      );
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (context.mounted) {
-                    _showSettingsSnack(
-                      context,
-                      'Saldo disesuaikan ke ${formatFull(target)}',
-                    );
-                  }
-                },
-                child: const Text('Simpan'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _editThreshold(
-    BuildContext context,
-    WidgetRef ref,
-    int currentThreshold,
-  ) async {
-    final ctrl = TextEditingController(text: currentThreshold.toString());
-    String? error;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final parsed = parseNominalInput(ctrl.text);
-          return AlertDialog(
-            title: const Text('Batas Mode Tanggal Tua'),
-            actionsOverflowButtonSpacing: 8,
-            content: TextField(
-              controller: ctrl,
-              decoration: InputDecoration(
-                labelText: 'Nominal batas harian',
-                hintText: 'Contoh: 30rb',
-                helperText: parsed != null
-                    ? 'Terbaca: ${formatFull(parsed)}'
-                    : null,
-                errorText: error,
-              ),
-              onChanged: (_) => setDialogState(() => error = null),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Batal'),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final amount = parseNominalInput(ctrl.text);
-                  if (amount == null || amount < 1000 || amount > maxAmount) {
-                    setDialogState(() => error = 'Minimal Rp 1.000.');
-                    return;
-                  }
-                  await ref.read(repositoryProvider).updateSettings(
-                        SettingsEntriesCompanion(
-                          tanggalTuaThreshold: Value(amount),
-                        ),
-                      );
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (context.mounted) {
-                    _showSettingsSnack(
-                      context,
-                      'Batas Mode Tanggal Tua diperbarui',
-                    );
-                  }
-                },
-                child: const Text('Simpan'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
+class _PaydaySection extends ConsumerStatefulWidget {
+  const _PaydaySection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.appColors;
-    final data = ref.watch(
+  ConsumerState<_PaydaySection> createState() => _PaydaySectionState();
+}
+
+class _PaydaySectionState extends ConsumerState<_PaydaySection> {
+  String? _dateDraft;
+  String? _dateError;
+
+  @override
+  Widget build(BuildContext context) {
+    final currentToday = ref.watch(todayProvider);
+    final schedule = ref.watch(
       settingsProvider.select((s) {
         final v = s.value;
         if (v == null) return null;
         return (
           nextPayday: v.nextPayday,
           repeat: v.paydayRepeat,
-          paydayDay: v.paydayDay,
           paydayWeekday: v.paydayWeekday,
-          threshold: v.tanggalTuaThreshold,
         );
       }),
     );
-    if (data == null) return const SizedBox.shrink();
+    if (schedule == null) return const SizedBox.shrink();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final effectiveDate = _dateDraft ?? schedule.nextPayday;
+    final currentWeekday =
+        schedule.paydayWeekday ?? getIsoWeekday(currentToday);
+
+    Future<void> handleRepeatChange(PaydayRepeat mode) async {
+      setState(() => _dateError = null);
+      final repo = ref.read(repositoryProvider);
+      if (mode == PaydayRepeat.weekly) {
+        final computedNext = getNextWeeklyPayday(currentToday, currentWeekday);
+        await repo.updateSettings(
+          SettingsEntriesCompanion(
+            paydayRepeat: const Value('weekly'),
+            paydayWeekday: Value(currentWeekday),
+            paydayDay: const Value(null),
+            nextPayday: Value(computedNext),
+          ),
+        );
+        _dateDraft = null;
+      } else {
+        final candidate = daysBetween(currentToday, effectiveDate) > 0
+            ? effectiveDate
+            : defaultNextPayday(currentToday);
+        await repo.updateSettings(
+          SettingsEntriesCompanion(
+            paydayRepeat: Value(mode.name),
+            paydayDay: Value(
+              mode == PaydayRepeat.monthly
+                  ? parseDateParts(candidate).day
+                  : null,
+            ),
+            paydayWeekday: const Value(null),
+            nextPayday: Value(candidate),
+          ),
+        );
+        _dateDraft = candidate;
+      }
+      ref
+          .read(toastProvider.notifier)
+          .show(message: UiStrings.paydayScheduleUpdated);
+    }
+
+    Future<void> handleWeekdayChange(int weekday) async {
+      setState(() => _dateError = null);
+      final computedNext = getNextWeeklyPayday(currentToday, weekday);
+      await ref.read(repositoryProvider).updateSettings(
+        SettingsEntriesCompanion(
+          paydayRepeat: const Value('weekly'),
+          paydayWeekday: Value(weekday),
+          paydayDay: const Value(null),
+          nextPayday: Value(computedNext),
+        ),
+      );
+      _dateDraft = null;
+      ref
+          .read(toastProvider.notifier)
+          .show(message: UiStrings.paydayScheduleUpdated);
+    }
+
+    Future<void> handleSaveDate() async {
+      if (daysBetween(currentToday, effectiveDate) <= 0) {
+        setState(() => _dateError = 'Pilih tanggal kiriman setelah hari ini');
+        ref
+            .read(toastProvider.notifier)
+            .show(message: 'Pilih tanggal kiriman setelah hari ini');
+        return;
+      }
+      setState(() => _dateError = null);
+      final paydayDay = schedule.repeat == PaydayRepeat.monthly
+          ? parseDateParts(effectiveDate).day
+          : null;
+      await ref.read(repositoryProvider).updateSettings(
+        SettingsEntriesCompanion(
+          nextPayday: Value(effectiveDate),
+          paydayRepeat: Value(schedule.repeat.name),
+          paydayDay: Value(paydayDay),
+          paydayWeekday: const Value(null),
+        ),
+      );
+      _dateDraft = null;
+      ref
+          .read(toastProvider.notifier)
+          .show(message: UiStrings.paydayScheduleUpdated);
+    }
+
+    return _SettingsCard(
       children: [
-        const _SectionTitle('Keuangan & jadwal'),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(
+        const _CardTitle('Jadwal Kiriman Berikutnya'),
+        const SizedBox(height: 12),
+        PaydayScheduleControl(
+          today: currentToday,
+          paydayRepeat: schedule.repeat,
+          paydayWeekday: currentWeekday,
+          nextPayday: effectiveDate,
+          dateLabel: 'Tanggal kiriman atau gajian',
+          dateError: _dateError,
+          onRepeatChange: handleRepeatChange,
+          onWeekdayChange: handleWeekdayChange,
+          onDateChange: (val) {
+            setState(() {
+              _dateDraft = val;
+              _dateError = null;
+            });
+          },
+        ),
+        if (schedule.repeat != PaydayRepeat.weekly) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                textStyle: const TextStyle(
+                  fontFamily: 'PlusJakartaSans',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              onPressed: handleSaveDate,
+              child: const Text('Simpan jadwal kiriman'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _BalanceAdjustmentSection extends ConsumerStatefulWidget {
+  const _BalanceAdjustmentSection();
+
+  @override
+  ConsumerState<_BalanceAdjustmentSection> createState() =>
+      _BalanceAdjustmentSectionState();
+}
+
+class _BalanceAdjustmentSectionState
+    extends ConsumerState<_BalanceAdjustmentSection> {
+  final _ctrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit(int currentBalance) async {
+    final parsed = parseNominalInput(_ctrl.text);
+    if (parsed == null || parsed < 0 || parsed > maxAmount) {
+      setState(
+        () => _error = 'Masukkan saldo nyata antara Rp 0 sampai Rp 1.000.000.000',
+      );
+      return;
+    }
+    if ((parsed - currentBalance).abs() > maxAmount) {
+      setState(
+        () => _error =
+            'Selisih penyesuaian melebihi batas maksimal Rp 1.000.000.000',
+      );
+      return;
+    }
+    setState(() => _error = null);
+    final tx = await ref.read(repositoryProvider).addBalanceAdjustment(
+      currentBalance: currentBalance,
+      targetBalance: parsed,
+      date: ref.read(todayProvider),
+    );
+    _ctrl.clear();
+    final toast = ref.read(toastProvider.notifier);
+    if (tx == null) {
+      toast.show(message: 'Saldomu sudah sama dengan angka tersebut');
+      return;
+    }
+    toast.show(message: 'Saldo disesuaikan menjadi ${formatFull(parsed)}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final currentBalance = ref.watch(
+      homeStateProvider.select((h) => h?.currentBalance),
+    );
+    if (currentBalance == null) return const SizedBox.shrink();
+
+    return _SettingsCard(
+      children: [
+        const _CardTitle('Koreksi Saldo'),
+        const SizedBox(height: 4),
+        Text.rich(
+          TextSpan(
+            style: TextStyle(fontSize: 13, color: colors.muted),
             children: [
-              ListTile(
-                leading: Icon(
-                  Icons.calendar_today_rounded,
-                  color: colors.primary,
+              const TextSpan(text: 'Saldo tercatat saat ini: '),
+              TextSpan(
+                text: formatFull(currentBalance),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: colors.ink,
                 ),
-                title: const Text(
-                  'Jadwal kiriman',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  '${formatWeekdayShortDate(data.nextPayday)} · ${_repeatLabel(data.repeat, data.nextPayday, data.paydayDay, data.paydayWeekday)}',
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => _editPayday(context, ref, (
-                  nextPayday: data.nextPayday,
-                  repeat: data.repeat,
-                  paydayDay: data.paydayDay,
-                  paydayWeekday: data.paydayWeekday,
-                )),
-              ),
-              Divider(height: 1, color: colors.borderSoft),
-              ListTile(
-                leading: Icon(Icons.tune_rounded, color: colors.primary),
-                title: const Text(
-                  'Koreksi saldo',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: const Text(
-                  'Samakan saldo tercatat dengan uang di tangan',
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => _adjustBalance(context, ref),
-              ),
-              Divider(height: 1, color: colors.borderSoft),
-              ListTile(
-                leading: Icon(Icons.speed_rounded, color: colors.primary),
-                title: const Text(
-                  'Batas Mode Tanggal Tua',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(formatFull(data.threshold)),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => _editThreshold(context, ref, data.threshold),
               ),
             ],
           ),
         ),
+        const SizedBox(height: 2),
+        Text(
+          'Selisihnya akan dicatat sebagai transaksi penyesuaian tanpa menghapus riwayat lama.',
+          style: TextStyle(fontSize: 12, color: colors.muted),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Uang nyata yang kamu pegang sekarang',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: colors.ink,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _ctrl,
+                keyboardType: TextInputType.text,
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+                onSubmitted: (_) => _submit(currentBalance),
+                decoration: InputDecoration(
+                  hintText: 'Contoh: 420rb atau 420000',
+                  fillColor: colors.bg,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                textStyle: const TextStyle(
+                  fontFamily: 'PlusJakartaSans',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              onPressed: () => _submit(currentBalance),
+              child: const Text('Sesuaikan'),
+            ),
+          ],
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _error!,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: colors.warmInk,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _TanggalTuaThresholdSection extends ConsumerStatefulWidget {
+  const _TanggalTuaThresholdSection();
+
+  @override
+  ConsumerState<_TanggalTuaThresholdSection> createState() =>
+      _TanggalTuaThresholdSectionState();
+}
+
+class _TanggalTuaThresholdSectionState
+    extends ConsumerState<_TanggalTuaThresholdSection> {
+  final _ctrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final amount = parseNominalInput(_ctrl.text);
+    if (amount == null || amount < 1000 || amount > maxAmount) {
+      setState(() => _error = 'Minimal Rp 1.000 sampai Rp 1.000.000.000.');
+      return;
+    }
+    setState(() => _error = null);
+    await ref.read(repositoryProvider).updateSettings(
+      SettingsEntriesCompanion(tanggalTuaThreshold: Value(amount)),
+    );
+    _ctrl.clear();
+    ref
+        .read(toastProvider.notifier)
+        .show(message: 'Batas Mode Tanggal Tua diperbarui');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final threshold = ref.watch(
+      settingsProvider.select((s) => s.value?.tanggalTuaThreshold),
+    );
+    if (threshold == null) return const SizedBox.shrink();
+
+    return _SettingsCard(
+      children: [
+        const _CardTitle('Batas Mode Tanggal Tua'),
+        const SizedBox(height: 4),
+        Text.rich(
+          TextSpan(
+            style: TextStyle(fontSize: 13, color: colors.muted),
+            children: [
+              const TextSpan(text: 'Batas harian saat ini: '),
+              TextSpan(
+                text: formatFull(threshold),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: colors.ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _ctrl,
+                keyboardType: TextInputType.text,
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+                onSubmitted: (_) => _save(),
+                decoration: InputDecoration(
+                  hintText: 'Contoh: 30rb',
+                  fillColor: colors.bg,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                textStyle: const TextStyle(
+                  fontFamily: 'PlusJakartaSans',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              onPressed: _save,
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _error!,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: colors.warmInk,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -470,14 +630,19 @@ class _TemplatesSection extends ConsumerWidget {
     );
     var catId =
         existing?.categoryId ??
-        (expenseCats.isNotEmpty ? expenseCats.first.id : 'cat-jajan');
+        (expenseCats.any((c) => c.id == 'cat-jajan')
+            ? 'cat-jajan'
+            : (expenseCats.isNotEmpty ? expenseCats.first.id : 'cat-jajan'));
     String? error;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
+      showDragHandle: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       sheetAnimationStyle: sheetAnimationStyleFor(context),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
@@ -486,7 +651,7 @@ class _TemplatesSection extends ConsumerWidget {
             padding: EdgeInsets.only(
               left: 20,
               right: 20,
-              top: 4,
+              top: 16,
               bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
             ),
             child: SingleChildScrollView(
@@ -494,30 +659,51 @@ class _TemplatesSection extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    existing == null ? 'Tambah template' : 'Ubah template',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: colors.ink,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          existing == null ? 'Tambah Template' : 'Ubah Template',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: colors.ink,
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: IconButton.outlined(
+                          tooltip: 'Tutup panel',
+                          style: IconButton.styleFrom(
+                            side: BorderSide(color: colors.border),
+                            padding: EdgeInsets.zero,
+                          ),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: Icon(Icons.close_rounded, color: colors.ink),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 14),
                   TextField(
                     controller: labelCtrl,
                     maxLength: 40,
-                    decoration: const InputDecoration(
-                      labelText: 'Nama',
-                      hintText: 'Contoh: Kopi',
+                    decoration: InputDecoration(
+                      labelText: 'Nama template',
+                      hintText: 'Contoh: Makan siang',
                       counterText: '',
+                      fillColor: colors.bg,
                     ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: amountCtrl,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Nominal',
-                      hintText: 'Contoh: 12rb',
+                      hintText: 'Contoh: 15rb',
+                      fillColor: colors.bg,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -536,60 +722,75 @@ class _TemplatesSection extends ConsumerWidget {
                   ),
                   if (error != null) ...[
                     const SizedBox(height: 10),
-                    Text(error!, style: TextStyle(color: colors.warmInk)),
-                  ],
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () async {
-                      final label = labelCtrl.text.trim();
-                      final amount = parseNominalInput(amountCtrl.text);
-                      if (label.isEmpty ||
-                          amount == null ||
-                          !isValidAmount(amount)) {
-                        setModalState(
-                          () => error = 'Isi nama dan nominal yang valid.',
-                        );
-                        return;
-                      }
-                      final repo = ref.read(repositoryProvider);
-                      if (existing == null) {
-                        await repo.addTemplate(
-                          label: label,
-                          amount: amount,
-                          categoryId: catId,
-                        );
-                      } else {
-                        await repo.updateTemplate(
-                          existing.copyWith(
-                            label: label,
-                            amount: amount,
-                            categoryId: catId,
-                          ),
-                        );
-                      }
-                      if (ctx.mounted) Navigator.of(ctx).pop();
-                    },
-                    child: const Text('Simpan'),
-                  ),
-                  if (existing != null) ...[
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        await ref
-                            .read(repositoryProvider)
-                            .deleteTemplate(existing.id);
-                        if (ctx.mounted) Navigator.of(ctx).pop();
-                      },
-                      icon: Icon(
-                        Icons.delete_outline_rounded,
+                    Text(
+                      error!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                         color: colors.warmInk,
-                      ),
-                      label: Text(
-                        'Hapus template',
-                        style: TextStyle(color: colors.warmInk),
                       ),
                     ),
                   ],
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                        ),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: const Text('Batal'),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                        ),
+                        onPressed: () async {
+                          final label = labelCtrl.text.trim();
+                          final amount = parseNominalInput(amountCtrl.text);
+                          if (label.isEmpty ||
+                              amount == null ||
+                              !isValidAmount(amount)) {
+                            setModalState(
+                              () => error =
+                                  'Isi nama dan nominal yang wajar (mis. 12rb).',
+                            );
+                            return;
+                          }
+                          final repo = ref.read(repositoryProvider);
+                          if (existing == null) {
+                            await repo.addTemplate(
+                              label: label,
+                              amount: amount,
+                              categoryId: catId,
+                            );
+                            ref
+                                .read(toastProvider.notifier)
+                                .show(message: 'Template $label ditambahkan');
+                          } else {
+                            await repo.updateTemplate(
+                              existing.copyWith(
+                                label: label,
+                                amount: amount,
+                                categoryId: catId,
+                              ),
+                            );
+                            ref
+                                .read(toastProvider.notifier)
+                                .show(message: 'Template $label diperbarui');
+                          }
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                        },
+                        child: const Text('Simpan'),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -619,105 +820,171 @@ class _TemplatesSection extends ConsumerWidget {
     final templates = ref.watch(templatesProvider).value ?? const [];
     final catMap = ref.watch(categoryMapProvider);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _SettingsCard(
       children: [
         Row(
           children: [
-            const Expanded(child: _SectionTitle('Template catat cepat')),
-            TextButton.icon(
-              onPressed: () => _editTemplate(context, ref),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Tambah'),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _CardTitle('Template Catat Cepat'),
+                  const SizedBox(height: 2),
+                  Text(
+                    '3 template teratas tampil di Beranda.',
+                    style: TextStyle(fontSize: 12, color: colors.muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Material(
+              color: colors.bg,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: colors.borderControl),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _editTemplate(context, ref),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add_rounded, size: 17, color: colors.ink),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Tambah',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: colors.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        Card(
-          child: templates.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Belum ada template.'),
-                )
-              : Column(
-                  children: [
-                    for (var i = 0; i < templates.length; i++) ...[
-                      if (i > 0) Divider(height: 1, color: colors.borderSoft),
-                      ListTile(
-                        leading: CategoryIconBadge(
-                          category: catMap[templates[i].categoryId],
-                          size: 38,
-                        ),
-                        title: Text(
-                          templates[i].label,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(formatFull(templates[i].amount)),
-                        onTap: () => _editTemplate(context, ref, templates[i]),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'Geser ke atas',
-                              onPressed: i == 0
-                                  ? null
-                                  : () => _moveTemplate(ref, templates, i, -1),
-                              icon: const Icon(Icons.keyboard_arrow_up_rounded),
+        const SizedBox(height: 10),
+        if (templates.isEmpty)
+          Text(
+            'Belum ada template. Ketuk Tambah untuk membuat pintasan catat cepat.',
+            style: TextStyle(fontSize: 13, color: colors.muted),
+          )
+        else
+          for (var i = 0; i < templates.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: colors.borderSoft),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text.rich(
+                          TextSpan(
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: colors.ink,
                             ),
-                            IconButton(
-                              tooltip: 'Geser ke bawah',
-                              onPressed: i == templates.length - 1
-                                  ? null
-                                  : () => _moveTemplate(ref, templates, i, 1),
-                              icon: const Icon(
-                                Icons.keyboard_arrow_down_rounded,
+                            children: [
+                              TextSpan(text: '${templates[i].label} · '),
+                              TextSpan(
+                                text: formatShort(templates[i].amount),
+                                style: TextStyle(
+                                  color: colors.primary,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
+                        Text(
+                          '${catMap[templates[i].categoryId]?.name ?? 'Lainnya'} · dipakai ${templates[i].usageCount}x',
+                          style: TextStyle(fontSize: 12, color: colors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: IconButton(
+                      tooltip: 'Geser template ${templates[i].label} ke atas',
+                      padding: EdgeInsets.zero,
+                      onPressed: i == 0
+                          ? null
+                          : () => _moveTemplate(ref, templates, i, -1),
+                      icon: const Icon(Icons.arrow_upward_rounded, size: 17),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: IconButton(
+                      tooltip: 'Geser template ${templates[i].label} ke bawah',
+                      padding: EdgeInsets.zero,
+                      onPressed: i == templates.length - 1
+                          ? null
+                          : () => _moveTemplate(ref, templates, i, 1),
+                      icon: const Icon(Icons.arrow_downward_rounded, size: 17),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: IconButton(
+                      tooltip: 'Ubah template ${templates[i].label}',
+                      padding: EdgeInsets.zero,
+                      onPressed: () =>
+                          _editTemplate(context, ref, templates[i]),
+                      icon: const Icon(Icons.edit_outlined, size: 17),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: IconButton(
+                      tooltip: 'Hapus template ${templates[i].label}',
+                      padding: EdgeInsets.zero,
+                      onPressed: () async {
+                        final tpl = templates[i];
+                        final repo = ref.read(repositoryProvider);
+                        await repo.deleteTemplate(tpl.id);
+                        ref
+                            .read(toastProvider.notifier)
+                            .show(
+                              message: 'Template ${tpl.label} dihapus',
+                              onUndo: () => repo.restoreTemplate(tpl),
+                            );
+                      },
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        size: 17,
+                        color: colors.warmInk,
                       ),
-                    ],
-                  ],
-                ),
-        ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
       ],
     );
   }
-}
-
-Future<ImportMode?> showImportModeDialog(BuildContext context) {
-  return showDialog<ImportMode>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      scrollable: true,
-      title: const Text('Impor cadangan'),
-      contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Pilih cara memuat data. Gabungkan akan melewati ID yang sudah ada; Ganti semua akan menimpa seluruh data di perangkat.',
-          ),
-          const SizedBox(height: 20),
-          OutlinedButton(
-            onPressed: () => Navigator.of(ctx).pop(ImportMode.merge),
-            child: const Text('Gabungkan'),
-          ),
-          const SizedBox(height: 10),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(ImportMode.replace),
-            child: const Text('Ganti semua'),
-          ),
-          const SizedBox(height: 6),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Batal'),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _DataSection extends ConsumerStatefulWidget {
@@ -729,6 +996,10 @@ class _DataSection extends ConsumerStatefulWidget {
 
 class _DataSectionState extends ConsumerState<_DataSection> {
   bool _busy = false;
+  ImportMode _importMode = ImportMode.merge;
+  String? _importStatus;
+  String? _importError;
+  bool _confirmingReset = false;
 
   Future<void> _exportFile({required bool isCsv}) async {
     if (_busy) return;
@@ -739,7 +1010,7 @@ class _DataSectionState extends ConsumerState<_DataSection> {
       final content = isCsv ? await exportToCsv(db) : await exportToJson(db);
       final dir = await getTemporaryDirectory();
       final name = isCsv
-          ? 'tanggal-tua-$today.csv'
+          ? 'tanggal-tua-transaksi-$today.csv'
           : 'tanggal-tua-backup-$today.json';
       final file = File(p.join(dir.path, name));
       await file.writeAsString(content, flush: true);
@@ -755,8 +1026,19 @@ class _DataSectionState extends ConsumerState<_DataSection> {
           text: isCsv ? 'Ekspor CSV Tanggal Tua' : 'Cadangan JSON Tanggal Tua',
         ),
       );
+      if (mounted) {
+        ref.read(toastProvider.notifier).show(
+          message: isCsv
+              ? 'Berkas CSV siap dibagikan'
+              : 'Cadangan JSON siap dibagikan',
+        );
+      }
     } catch (_) {
-      if (mounted) _showSettingsSnack(context, 'Gagal menyiapkan berkas ekspor.');
+      if (mounted) {
+        ref
+            .read(toastProvider.notifier)
+            .show(message: 'Gagal menyiapkan berkas ekspor.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -764,7 +1046,11 @@ class _DataSectionState extends ConsumerState<_DataSection> {
 
   Future<void> _importJson() async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _importError = null;
+      _importStatus = null;
+    });
     try {
       final picked = await FilePicker.pickFile(
         dialogTitle: 'Pilih berkas cadangan JSON',
@@ -775,72 +1061,41 @@ class _DataSectionState extends ConsumerState<_DataSection> {
       final raw = utf8.decode(await picked.readAsBytes());
       if (!mounted) return;
 
-      final mode = await showImportModeDialog(context);
-      if (mode == null) return;
+      if (_importMode == ImportMode.replace) {
+        final confirmed = await showReplaceImportConfirmDialog(context);
+        if (!confirmed || !mounted) return;
+      }
 
       final db = ref.read(databaseProvider);
-      final count = await importFromJson(db, raw, mode);
+      final count = await importFromJson(db, raw, _importMode);
       if (mounted) {
-        _showSettingsSnack(context, 'Berhasil mengimpor $count transaksi.');
+        setState(() {
+          _importStatus =
+              'Berhasil memulihkan data ($count transaksi diproses).';
+        });
+        ref
+            .read(toastProvider.notifier)
+            .show(message: 'Data cadangan berhasil dipulihkan');
       }
     } on FormatException catch (err) {
-      if (mounted) _showSettingsSnack(context, err.message);
+      if (mounted) setState(() => _importError = err.message);
     } catch (_) {
-      if (mounted) _showSettingsSnack(context, 'Gagal membaca berkas cadangan.');
+      if (mounted) {
+        setState(() => _importError = 'Gagal membaca berkas cadangan.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _confirmResetAll() async {
-    final step1 = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hapus semua data?'),
-        actionsOverflowButtonSpacing: 8,
-        content: const Text(UiStrings.deleteAllConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Lanjutkan'),
-          ),
-        ],
-      ),
-    );
-    if (step1 != true || !mounted) return;
-
-    final step2 = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Konfirmasi terakhir'),
-        actionsOverflowButtonSpacing: 8,
-        content: const Text(
-          'Semua transaksi, template, dan pengaturan akan kembali seperti baru dipasang.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: context.appColors.warm,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Hapus permanen'),
-          ),
-        ],
-      ),
-    );
-    if (step2 != true) return;
-
     await ref.read(repositoryProvider).resetAllData(ref.read(todayProvider));
-    if (mounted) _showSettingsSnack(context, 'Semua data telah dihapus.');
+    if (mounted) {
+      setState(() => _confirmingReset = false);
+      ref
+          .read(toastProvider.notifier)
+          .show(message: 'Semua data telah dihapus.');
+    }
   }
 
   @override
@@ -849,73 +1104,355 @@ class _DataSectionState extends ConsumerState<_DataSection> {
     final lastExportAt = ref.watch(
       settingsProvider.select((s) => s.value?.lastExportAt),
     );
+    final currentToday = ref.watch(todayProvider);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _SettingsCard(
       children: [
-        const _SectionTitle('Data & cadangan'),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(
-            children: [
-              ListTile(
-                leading: Icon(Icons.upload_file_rounded, color: colors.primary),
-                title: const Text(
-                  'Ekspor cadangan (JSON)',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  lastExportAt != null
-                      ? 'Terakhir: ${lastExportAt.split('T').first}'
-                      : 'Belum pernah dicadangkan',
-                ),
-                onTap: _busy ? null : () => _exportFile(isCsv: false),
-              ),
-              Divider(height: 1, color: colors.borderSoft),
-              ListTile(
-                leading: Icon(
-                  Icons.table_chart_outlined,
-                  color: colors.primary,
-                ),
-                title: const Text(
-                  'Ekspor CSV',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: const Text('Buka di Excel atau Google Sheets'),
-                onTap: _busy ? null : () => _exportFile(isCsv: true),
-              ),
-              Divider(height: 1, color: colors.borderSoft),
-              ListTile(
-                leading: Icon(Icons.download_rounded, color: colors.primary),
-                title: const Text(
-                  'Impor cadangan (JSON)',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: const Text(
-                  'Dukung berkas backup versi web v1 & v2',
-                ),
-                onTap: _busy ? null : _importJson,
-              ),
-              Divider(height: 1, color: colors.borderSoft),
-              ListTile(
-                leading: Icon(
-                  Icons.delete_forever_outlined,
-                  color: colors.warmInk,
-                ),
-                title: Text(
-                  'Hapus semua data',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: colors.warmInk,
-                  ),
-                ),
-                onTap: _confirmResetAll,
-              ),
-            ],
+        const _CardTitle('Cadangan & Data Lokal'),
+        const SizedBox(height: 4),
+        Text(
+          'Berkas ekspor disimpan apa adanya tanpa enkripsi. Simpan di folder pribadimu.',
+          style: TextStyle(fontSize: 12, color: colors.muted),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Cadangan terakhir: ${formatLastBackupLabel(lastExportAt, currentToday)}',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: colors.ink,
           ),
         ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: colors.bg,
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  textStyle: const TextStyle(
+                    fontFamily: 'PlusJakartaSans',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                onPressed: _busy ? null : () => _exportFile(isCsv: false),
+                icon: const Icon(Icons.download_rounded, size: 16),
+                label: const Text(
+                  'Export JSON (Penuh)',
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: colors.bg,
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  textStyle: const TextStyle(
+                    fontFamily: 'PlusJakartaSans',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                onPressed: _busy ? null : () => _exportFile(isCsv: true),
+                icon: const Icon(Icons.download_rounded, size: 16),
+                label: const Text(
+                  'Export CSV (Excel)',
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Divider(height: 1, color: colors.borderSoft),
+        const SizedBox(height: 14),
+        Text(
+          'Pulihkan dari Berkas JSON',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: colors.ink,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _ImportModeButton(
+                label: 'Gabungkan data',
+                selected: _importMode == ImportMode.merge,
+                onTap: () => setState(() => _importMode = ImportMode.merge),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _ImportModeButton(
+                label: 'Ganti semua',
+                selected: _importMode == ImportMode.replace,
+                onTap: () => setState(() => _importMode = ImportMode.replace),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _DashedPickFileButton(
+          onTap: _busy ? null : _importJson,
+        ),
+        if (_importStatus != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _importStatus!,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: colors.primary,
+            ),
+          ),
+        ],
+        if (_importError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _importError!,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: colors.warmInk,
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+        Divider(height: 1, color: colors.borderSoft),
+        const SizedBox(height: 14),
+        if (!_confirmingReset)
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.warmInk,
+              side: BorderSide(color: colors.warmInk),
+              minimumSize: const Size(double.infinity, 48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              textStyle: const TextStyle(
+                fontFamily: 'PlusJakartaSans',
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            onPressed: () => setState(() => _confirmingReset = true),
+            icon: const Icon(Icons.delete_outline_rounded, size: 17),
+            label: const Text('Hapus semua data'),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: colors.bg,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: colors.warmInk),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  UiStrings.deleteAllConfirm,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: colors.ink,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(44, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        onPressed: () =>
+                            setState(() => _confirmingReset = false),
+                        child: const Text('Batal'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: colors.warm,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(44, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'PlusJakartaSans',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        onPressed: _confirmResetAll,
+                        child: const Text('Ya, hapus total'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
       ],
     );
+  }
+}
+
+class _ImportModeButton extends StatelessWidget {
+  const _ImportModeButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final radius = BorderRadius.circular(14);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? colors.primaryTint : colors.bg,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: selected ? colors.primary : colors.borderControl,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Center(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: selected ? colors.primary : colors.ink,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedPickFileButton extends StatelessWidget {
+  const _DashedPickFileButton({required this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return CustomPaint(
+      painter: _DashedRoundedRectPainter(color: colors.borderControl),
+      child: Material(
+        color: colors.bg,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.upload_rounded, size: 17, color: colors.ink),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Pilih berkas JSON cadangan',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: colors.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedRoundedRectPainter extends CustomPainter {
+  const _DashedRoundedRectPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(18),
+    );
+    final path = Path()..addRRect(rrect);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      const dash = 6.0;
+      const gap = 4.0;
+      while (distance < metric.length) {
+        final end = math.min(distance + dash, metric.length);
+        canvas.drawPath(metric.extractPath(distance, end), paint);
+        distance += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRoundedRectPainter oldDelegate) {
+    return oldDelegate.color != color;
   }
 }
 
@@ -925,62 +1462,39 @@ class _AboutSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _SettingsCard(
       children: [
-        const _SectionTitle('Tentang'),
-        const SizedBox(height: 8),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  UiStrings.appName,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: colors.ink,
+        Row(
+          children: [
+            const RecehMascot(mood: MascotMood.smile, size: 44),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${UiStrings.appName} · ${UiStrings.versionLabel}',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: colors.ink,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  UiStrings.versionLabel,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: colors.muted,
+                  const SizedBox(height: 2),
+                  Text(
+                    '${UiStrings.privacySummary} Tanpa server, tanpa akun, dan berfungsi penuh offline.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: colors.muted,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  UiStrings.privacySummary,
-                  style: TextStyle(fontSize: 13, color: colors.muted),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ],
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w800,
-        color: context.appColors.muted,
-      ),
     );
   }
 }

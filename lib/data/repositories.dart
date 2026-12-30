@@ -392,20 +392,26 @@ class TanggalTuaRepository {
     required String categoryId,
   }) async {
     final existing = await getAllTemplates();
-    final nextOrder = existing.isEmpty
+    final minOrder = existing.isEmpty
         ? 1
-        : existing.map((t) => t.order).reduce((a, b) => a > b ? a : b) + 1;
+        : existing.map((t) => t.order).reduce((a, b) => a < b ? a : b);
     final cleanLabel = label.trim();
     final template = TemplateRecord(
       id: generateId(),
       label: cleanLabel.length > 40 ? cleanLabel.substring(0, 40) : cleanLabel,
       amount: amount,
       categoryId: categoryId,
-      order: nextOrder,
+      order: minOrder - 1,
       usageCount: 0,
     );
     await db.into(db.templates).insert(templateToCompanion(template));
     return template;
+  }
+
+  Future<void> restoreTemplate(TemplateRecord template) async {
+    await db
+        .into(db.templates)
+        .insertOnConflictUpdate(templateToCompanion(template));
   }
 
   Future<void> updateTemplate(TemplateRecord template) async {
