@@ -12,6 +12,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/segmented_control.dart';
+import '../goals/goal_detail_screen.dart';
 import 'post_save_effects.dart';
 
 Future<void> showTransactionSheet(
@@ -273,6 +274,11 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
         existing != null && isLinkedGoalTransaction(existing, loadedGoalIds);
 
     if (isLockedGoal) {
+      final goalId = existing.goalId;
+      final canOpenGoal =
+          goalId != null &&
+          loadedGoalIds != null &&
+          loadedGoalIds.contains(goalId);
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
         child: Column(
@@ -289,10 +295,37 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
               style: TextStyle(fontSize: 14, color: colors.muted, height: 1.4),
             ),
             const SizedBox(height: 20),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Mengerti'),
-            ),
+            if (canOpenGoal)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Mengerti'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () {
+                        final navigator = Navigator.of(context);
+                        navigator.pop();
+                        navigator.push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => GoalDetailScreen(goalId: goalId),
+                          ),
+                        );
+                      },
+                      child: const Text('Buka'),
+                    ),
+                  ),
+                ],
+              )
+            else
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Mengerti'),
+              ),
           ],
         ),
       );

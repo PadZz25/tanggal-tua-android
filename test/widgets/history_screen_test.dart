@@ -9,6 +9,7 @@ import 'package:tanggaltua/data/database.dart';
 import 'package:tanggaltua/data/providers.dart';
 import 'package:tanggaltua/data/seed.dart';
 import 'package:tanggaltua/domain/copy.dart';
+import 'package:tanggaltua/features/goals/goal_detail_screen.dart';
 import 'package:tanggaltua/features/history/history_screen.dart';
 import 'package:tanggaltua/theme/app_theme.dart';
 import 'package:tanggaltua/widgets/app_toast.dart';
@@ -201,6 +202,7 @@ void main() {
     await tester.tap(find.byTooltip('Hapus transaksi Tabungan lama'));
     await tester.pump();
     expect(find.text(UiStrings.savingsLockedMessage), findsOneWidget);
+    expect(find.text('Buka'), findsNothing);
     expect(await db.select(db.transactions).get(), hasLength(1));
 
     await tester.pumpWidget(
@@ -213,6 +215,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tabungan'), findsOneWidget);
     expect(find.text('Keluar −50rb'), findsNothing);
+
+    await tester.pumpWidget(
+      _host(
+        db,
+        scopeKey: const ValueKey('active'),
+        goalIdsOverride: (_) => Stream.value({'goal-missing'}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tabungan lama'));
+    await tester.pump();
+    expect(find.text('Atur lewat halaman Target'), findsOneWidget);
+    expect(find.text('Buka'), findsOneWidget);
+    await tester.tap(find.text('Buka'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GoalDetailScreen), findsOneWidget);
 
     await tester.pumpWidget(
       _host(

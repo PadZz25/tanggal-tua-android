@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/providers.dart';
 import '../../domain/copy.dart';
+import '../../domain/dates.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
 import '../../domain/savings.dart';
@@ -10,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
 import '../budgets/budgets_screen.dart';
+import '../goals/goal_detail_screen.dart';
 import '../transactions/post_save_effects.dart';
 import '../transactions/transaction_sheet.dart';
 import 'hero_card.dart';
@@ -47,6 +49,7 @@ class HomeScreen extends ConsumerWidget {
                 _QuickChipsSection(),
                 SizedBox(height: 12),
                 _TodayTransactionsSection(),
+                _HomePrimaryGoalSection(),
               ],
             ),
           ),
@@ -597,13 +600,30 @@ class _TodayTransactionRow extends ConsumerWidget {
         : categoryLabel;
     final loadedGoalIds = safeLoadedGoalIds(ref.watch(goalIdsProvider));
     final isGoalLinked = isLinkedGoalTransaction(tx, loadedGoalIds);
+    final goalId = tx.goalId;
+    final canOpenGoal =
+        goalId != null &&
+        loadedGoalIds != null &&
+        loadedGoalIds.contains(goalId);
 
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: isGoalLinked
-          ? () => ref
-                .read(toastProvider.notifier)
-                .show(message: UiStrings.savingsLockedMessage)
+          ? () => ref.read(toastProvider.notifier).show(
+              message: UiStrings.savingsLockedMessage,
+              undoLabel: canOpenGoal ? 'Buka' : UiStrings.undoButton,
+              onUndo: canOpenGoal
+                  ? () {
+                      if (context.mounted) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => GoalDetailScreen(goalId: goalId),
+                          ),
+                        );
+                      }
+                    }
+                  : null,
+            )
           : () => showTransactionSheet(context, existing: tx),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 60),
@@ -684,6 +704,153 @@ class _TodayTransactionRow extends ConsumerWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomePrimaryGoalSection extends ConsumerWidget {
+  const _HomePrimaryGoalSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final primary = ref.watch(primaryActiveGoalProvider);
+    if (primary == null) return const SizedBox.shrink();
+
+    final colors = context.appColors;
+    final goal = primary.goal;
+    final metrics = primary.metrics;
+    final fillFactor = (metrics.percent / 100).clamp(0.0, 1.0);
+    final radius = BorderRadius.circular(24);
+    final progressLabel =
+        '${formatShort(metrics.saved, withPrefix: true)} / ${formatShort(goal.targetAmount, withPrefix: true)}';
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Semantics(
+        container: true,
+        button: true,
+        label:
+            'Target ${goal.name}, ${metrics.percent} persen, $progressLabel. Ketuk untuk buka detail',
+        child: Material(
+          key: const ValueKey('home_primary_goal_card'),
+          color: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(color: colors.border),
+          ),
+          child: InkWell(
+            borderRadius: radius,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => GoalDetailScreen(goalId: goal.id),
+              ),
+            ),
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: colors.primaryTint,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.flag_outlined,
+                            size: 17,
+                            color: colors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Target · ${goal.name}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: colors.ink,
+                                ),
+                              ),
+                              Text(
+                                '$progressLabel · ${formatShortDate(goal.deadline)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.muted,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.primaryTint,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${metrics.percent}%',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: colors.primary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: SizedBox(
+                        height: 8,
+                        child: ColoredBox(
+                          color: colors.borderSoft,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: fillFactor,
+                              heightFactor: 1,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: colors.primary,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),

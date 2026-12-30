@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/providers.dart';
 import '../../domain/budgets.dart';
 import '../../domain/copy.dart';
+import '../../domain/dates.dart';
+import '../../domain/goals.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
 import '../../domain/summary.dart';
@@ -11,6 +13,8 @@ import '../../theme/app_theme.dart';
 import '../../widgets/mascot.dart';
 import '../../widgets/segmented_control.dart';
 import '../budgets/budgets_screen.dart';
+import '../goals/goal_detail_screen.dart';
+import '../goals/goals_screen.dart';
 import 'category_donut_chart.dart';
 import 'daily_expense_chart.dart';
 import 'insights_card.dart';
@@ -170,6 +174,8 @@ class SummaryScreen extends ConsumerWidget {
                   ],
                   const SizedBox(height: 16),
                   const _SummaryBudgetsCard(),
+                  const SizedBox(height: 16),
+                  const _SummaryGoalsCard(),
                 ],
               );
             },
@@ -628,6 +634,213 @@ class _SummaryBudgetsCard extends ConsumerWidget {
                   ],
                 );
               }(),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryGoalsCard extends ConsumerWidget {
+  const _SummaryGoalsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final goals = ref.watch(goalsProvider).value ?? const <GoalRecord>[];
+    final activeGoals = sortActiveGoals(goals);
+    final primary = ref.watch(primaryActiveGoalProvider);
+
+    return Container(
+      key: const ValueKey('summary_goals_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: colors.primaryTint,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.flag_outlined,
+                  size: 16,
+                  color: colors.primary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Target tabungan',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: colors.ink,
+                  ),
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  foregroundColor: colors.primary,
+                  textStyle: const TextStyle(
+                    fontFamily: 'PlusJakartaSans',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const GoalsScreen(),
+                  ),
+                ),
+                child: Text(goals.isNotEmpty ? 'Kelola' : 'Atur target'),
+              ),
+            ],
+          ),
+          if (primary == null) ...[
+            const SizedBox(height: 6),
+            Text(
+              goals.isEmpty
+                  ? 'Belum ada target tabungan. Sisihkan pelan-pelan untuk tujuanmu.'
+                  : 'Belum ada target aktif saat ini.',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: colors.muted,
+                height: 1.4,
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 8),
+            Semantics(
+              container: true,
+              button: true,
+              label:
+                  '${primary.goal.name}, ${primary.metrics.percent} persen, ${formatShort(primary.metrics.saved, withPrefix: true)} dari ${formatShort(primary.goal.targetAmount, withPrefix: true)}. Ketuk untuk buka detail',
+              child: Material(
+                color: colors.bg,
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => GoalDetailScreen(goalId: primary.goal.id),
+                    ),
+                  ),
+                  child: ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  primary.goal.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.ink,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${primary.metrics.percent}%',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: colors.primary,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: SizedBox(
+                              height: 8,
+                              child: ColoredBox(
+                                color: colors.borderSoft,
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: FractionallySizedBox(
+                                    widthFactor: (primary.metrics.percent / 100)
+                                        .clamp(0.0, 1.0),
+                                    heightFactor: 1,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: colors.primary,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            spacing: 8,
+                            runSpacing: 2,
+                            children: [
+                              Text(
+                                '${formatShort(primary.metrics.saved, withPrefix: true)} / ${formatShort(primary.goal.targetAmount, withPrefix: true)}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.muted,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                'Tenggat ${formatShortDate(primary.goal.deadline)}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (activeGoals.length > 1) ...[
+              const SizedBox(height: 8),
+              Text(
+                '+${activeGoals.length - 1} target aktif lain',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: colors.muted,
+                ),
+              ),
             ],
           ],
         ],

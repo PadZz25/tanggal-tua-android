@@ -203,6 +203,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Transaksi Tabungan'), findsOneWidget);
     expect(find.text(UiStrings.savingsLockedMessage), findsOneWidget);
+    expect(find.text('Buka'), findsNothing);
 
     // Error state -> locked (fail-closed)
     await tester.pumpWidget(
@@ -217,8 +218,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Transaksi Tabungan'), findsOneWidget);
     expect(find.text(UiStrings.savingsLockedMessage), findsOneWidget);
+    expect(find.text('Buka'), findsNothing);
 
-    // Active goal present -> locked
+    // Active goal present -> locked with Buka button
     await tester.pumpWidget(
       _modalHost(
         db,
@@ -230,6 +232,7 @@ void main() {
     await tester.tap(find.text('Buka Sheet'));
     await tester.pumpAndSettle();
     expect(find.text('Transaksi Tabungan'), findsOneWidget);
+    expect(find.text('Buka'), findsOneWidget);
   });
 
   testWidgets('PA-10 allows editing orphan goal transaction and clears goalId', (

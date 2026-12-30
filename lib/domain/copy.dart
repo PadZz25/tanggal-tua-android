@@ -151,7 +151,6 @@ abstract final class UiStrings {
   static const paydayScheduleUpdated = 'Jadwal kiriman diperbarui';
   static const setNextPaydayCta = 'Atur kiriman berikutnya';
   static const recordIncomeCta = 'Catat pemasukan';
-  static const savingsLockedMessage =
-      'Transaksi ini terkait target tabungan. Kelola di versi web atau lewat cadangan data.';
+  static const savingsLockedMessage = 'Atur lewat halaman Target';
   static const versionLabel = 'Versi 0.6.0+9';
 }

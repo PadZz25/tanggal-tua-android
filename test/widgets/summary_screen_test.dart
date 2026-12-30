@@ -10,6 +10,8 @@ import 'package:tanggaltua/data/seed.dart';
 import 'package:tanggaltua/domain/copy.dart';
 import 'package:tanggaltua/domain/models.dart';
 import 'package:tanggaltua/features/budgets/budgets_screen.dart';
+import 'package:tanggaltua/features/goals/goal_detail_screen.dart';
+import 'package:tanggaltua/features/goals/goals_screen.dart';
 import 'package:tanggaltua/features/summary/summary_screen.dart';
 import 'package:tanggaltua/theme/app_theme.dart';
 
@@ -173,12 +175,63 @@ void main() {
     expect(prevBtn.onPressed, isNull);
     expect(nextBtn.onPressed, isNull);
 
-    // Budget summary card still renders even when summary period is empty
+    // Budget and Goal summary cards still render even when summary period is empty
     expect(find.byKey(const ValueKey('summary_budgets_card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('summary_goals_card')), findsOneWidget);
+    expect(find.text('Atur target'), findsOneWidget);
     expect(find.text('Atur anggaran'), findsOneWidget);
     await tester.tap(find.text('Atur anggaran'));
     await tester.pumpAndSettle();
     expect(find.byType(BudgetsScreen), findsOneWidget);
+  });
+
+  testWidgets('SummaryScreen goal card shows primary active goal, opens GoalsScreen and GoalDetailScreen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = await _createDb(withData: true);
+    addTearDown(db.close);
+    final repo = TanggalTuaRepository(db);
+    await repo.createGoal(
+      name: 'Dana darurat',
+      targetAmount: 500000,
+      deadline: '2026-12-10',
+      today: '2026-11-22',
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        todayProvider.overrideWith(_FixedToday.new),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(_host(container, disableAnimations: true));
+    await tester.pumpAndSettle();
+
+    final cardFinder = find.byKey(const ValueKey('summary_goals_card'));
+    await tester.scrollUntilVisible(
+      cardFinder,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kelola'), findsOneWidget);
+    expect(find.text('Dana darurat'), findsOneWidget);
+    expect(find.text('+1 target aktif lain'), findsOneWidget);
+
+    await tester.tap(find.text('Dana darurat'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GoalDetailScreen), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kelola'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GoalsScreen), findsOneWidget);
   });
 
   testWidgets('SummaryScreen budget card shows top 3 sorted budgets and opens BudgetsScreen', (

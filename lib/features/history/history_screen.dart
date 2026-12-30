@@ -12,6 +12,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
 import '../../widgets/segmented_control.dart';
+import '../goals/goal_detail_screen.dart';
 import '../transactions/transaction_sheet.dart';
 
 class HistoryScreen extends ConsumerWidget {
@@ -401,9 +402,26 @@ class _HistoryRow extends ConsumerWidget {
         : categoryLabel;
 
     void showLockedToast() {
-      ref
-          .read(toastProvider.notifier)
-          .show(message: UiStrings.savingsLockedMessage);
+      final goalId = tx.goalId;
+      final canOpenGoal =
+          goalId != null &&
+          loadedGoalIds != null &&
+          loadedGoalIds!.contains(goalId);
+      ref.read(toastProvider.notifier).show(
+        message: UiStrings.savingsLockedMessage,
+        undoLabel: canOpenGoal ? 'Buka' : UiStrings.undoButton,
+        onUndo: canOpenGoal
+            ? () {
+                if (context.mounted) {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => GoalDetailScreen(goalId: goalId),
+                    ),
+                  );
+                }
+              }
+            : null,
+      );
     }
 
     Future<void> deleteRow() async {
