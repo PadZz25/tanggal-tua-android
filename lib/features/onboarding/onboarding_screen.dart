@@ -169,81 +169,86 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               constraints: BoxConstraints(
                 minHeight: (constraints.maxHeight - 40).clamp(0, double.infinity),
               ),
-              child: IntrinsicHeight(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        const RecehMascot(size: 32),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Tanggal Tua',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: colors.ink,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const RecehMascot(size: 32),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Tanggal Tua',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: colors.ink,
+                              ),
                             ),
                           ),
-                        ),
-                        if (_step <= 3) _StepDots(currentStep: _step),
-                      ],
-                    ),
-                    const SizedBox(height: 36),
-                    if (_step == 1)
-                      _Step1Balance(
-                        controller: _balanceController,
-                        parsedBalance: balance,
-                        errorText: _balanceError,
-                        onChanged: () {
-                          setState(() {
-                            if (_balanceError != null) _balanceError = null;
-                          });
-                        },
-                        onPreset: (value) {
-                          _balanceController.text = value;
-                          setState(() => _balanceError = null);
-                        },
-                        onNext: _handleStep1Next,
-                      )
-                    else if (_step == 2)
-                      _Step2Payday(
-                        today: today,
-                        paydayRepeat: _paydayRepeat,
-                        paydayWeekday: _paydayWeekday,
-                        nextPayday: _nextPayday,
-                        dateError: _dateError,
-                        onRepeatChange: _handleRepeatChange,
-                        onWeekdayChange: _handleWeekdayChange,
-                        onDateChange: (val) {
-                          setState(() {
-                            _nextPayday = val;
-                            _dateError = null;
-                          });
-                        },
-                        onBack: () => setState(() => _step = 1),
-                        onNext: _handleStep2Next,
-                      )
-                    else if (_step == 3)
-                      _Step3Theme(
-                        selectedTheme: _theme,
-                        onSelectTheme: _selectTheme,
-                        onBack: () => setState(() => _step = 2),
-                        onNext: () => setState(() => _step = 4),
-                      )
-                    else
-                      _Step4Summary(
-                        dailyAllowance: preview.dailyAllowance,
-                        balance: validBalance,
-                        daysLeft: daysLeft,
-                        saving: _saving,
-                        onEdit: () => setState(() => _step = 3),
-                        onStart: _finish,
+                          if (_step <= 3) _StepDots(currentStep: _step),
+                        ],
                       ),
-                    const Spacer(),
-                    const SizedBox(height: 28),
-                    Text(
+                      const SizedBox(height: 36),
+                      if (_step == 1)
+                        _Step1Balance(
+                          controller: _balanceController,
+                          parsedBalance: balance,
+                          errorText: _balanceError,
+                          onChanged: () {
+                            setState(() {
+                              if (_balanceError != null) _balanceError = null;
+                            });
+                          },
+                          onPreset: (value) {
+                            _balanceController.text = value;
+                            setState(() => _balanceError = null);
+                          },
+                          onNext: _handleStep1Next,
+                        )
+                      else if (_step == 2)
+                        _Step2Payday(
+                          today: today,
+                          paydayRepeat: _paydayRepeat,
+                          paydayWeekday: _paydayWeekday,
+                          nextPayday: _nextPayday,
+                          dateError: _dateError,
+                          onRepeatChange: _handleRepeatChange,
+                          onWeekdayChange: _handleWeekdayChange,
+                          onDateChange: (val) {
+                            setState(() {
+                              _nextPayday = val;
+                              _dateError = null;
+                            });
+                          },
+                          onBack: () => setState(() => _step = 1),
+                          onNext: _handleStep2Next,
+                        )
+                      else if (_step == 3)
+                        _Step3Theme(
+                          selectedTheme: _theme,
+                          onSelectTheme: _selectTheme,
+                          onBack: () => setState(() => _step = 2),
+                          onNext: () => setState(() => _step = 4),
+                        )
+                      else
+                        _Step4Summary(
+                          dailyAllowance: preview.dailyAllowance,
+                          balance: validBalance,
+                          daysLeft: daysLeft,
+                          saving: _saving,
+                          onEdit: () => setState(() => _step = 3),
+                          onStart: _finish,
+                        ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 28),
+                    child: Text(
                       'Datamu hanya tersimpan di perangkat ini.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -252,8 +257,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         color: colors.muted,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
