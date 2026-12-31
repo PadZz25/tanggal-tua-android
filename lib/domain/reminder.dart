@@ -204,3 +204,32 @@ DateTime? computeNextReminderTrigger({
   }
   return candidateToday;
 }
+
+/// Returns a concise one-line caption matching the earliest actual alarm slot.
+String? formatNextReminderCaption({
+  required DateTime now,
+  required String reminderTime,
+  required bool isLoggedToday,
+}) {
+  final slots = computeDailyReminderSlots(
+    now: now,
+    reminderTime: reminderTime,
+    isLoggedToday: isLoggedToday,
+  );
+  if (slots.isEmpty) return null;
+
+  var earliest = slots.first.scheduledAt;
+  for (final slot in slots.skip(1)) {
+    if (slot.scheduledAt.isBefore(earliest)) {
+      earliest = slot.scheduledAt;
+    }
+  }
+
+  final nowDay = DateTime(now.year, now.month, now.day);
+  final earliestDay = DateTime(earliest.year, earliest.month, earliest.day);
+  final diffDays = earliestDay.difference(nowDay).inDays;
+  final hh = earliest.hour.toString().padLeft(2, '0');
+  final mm = earliest.minute.toString().padLeft(2, '0');
+  final dayLabel = diffDays <= 0 ? 'hari ini' : 'besok';
+  return 'Berikutnya: $dayLabel sekitar $hh:$mm';
+}

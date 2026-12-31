@@ -259,4 +259,99 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'Pengingat caption hides when off and switches hari ini vs besok accurately',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      addTearDown(db.close);
+      await ensureSeeded(db, currentToday: '2026-12-31');
+      final repo = TanggalTuaRepository(db);
+      await repo.completeOnboarding(
+        openingBalance: 500000,
+        openingDate: '2026-12-01',
+        nextPayday: '2027-01-15',
+        paydayRepeat: PaydayRepeat.monthly,
+        paydayDay: 15,
+        theme: ThemePreference.light,
+      );
+
+      final client = _SpyNotificationClient()..grantPermission = true;
+      var fakeNow = DateTime(2026, 12, 31, 10, 0);
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          clockProvider.overrideWithValue(() => fakeNow),
+          todayProvider.overrideWith(() => _FixedToday20261231()),
+          reminderNotificationClientProvider.overrideWithValue(client),
+          androidPlatformServiceProvider.overrideWithValue(
+            _SpyPlatformService(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: appLightTheme,
+            home: const Scaffold(body: SettingsScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final switchFinder = find.byKey(
+        const ValueKey('reminder_enabled_switch'),
+      );
+      await tester.scrollUntilVisible(
+        switchFinder,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      // Hidden when reminder is OFF.
+      expect(find.textContaining('Berikutnya:'), findsNothing);
+
+      // Enable -> unlogged before 20:00 -> hari ini.
+      await tester.tap(switchFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('Berikutnya: hari ini sekitar 20:00'), findsOneWidget);
+
+      // Log an expense today -> switches to besok.
+      await repo.addTransaction(
+        type: TransactionType.expense,
+        amount: 10000,
+        categoryId: 'cat-makan',
+        note: 'Makan siang',
+        date: '2026-12-31',
+        source: TransactionSource.quick,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Berikutnya: besok sekitar 20:00'), findsOneWidget);
+
+      // Delete tx, move clock past 20:00 -> still besok.
+      final txs = await repo.getAllTransactions();
+      await repo.deleteTransaction(txs.first.id);
+      fakeNow = DateTime(2026, 12, 31, 20, 30);
+      container.read(currentMinutesProvider.notifier).refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('Berikutnya: besok sekitar 20:00'), findsOneWidget);
+    },
+  );
+}
+
+class _FixedToday20261231 extends TodayNotifier {
+  @override
+  String build() => '2026-12-31';
 }

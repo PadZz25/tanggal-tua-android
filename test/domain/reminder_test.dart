@@ -173,4 +173,53 @@ void main() {
       isEmpty,
     );
   });
+
+  test('formatNextReminderCaption reflects earliest actual scheduled alarm', () {
+    final morning = DateTime(2026, 12, 31, 10, 0);
+    expect(
+      formatNextReminderCaption(
+        now: morning,
+        reminderTime: '20:00',
+        isLoggedToday: false,
+      ),
+      'Berikutnya: hari ini sekitar 20:00',
+    );
+    expect(
+      formatNextReminderCaption(
+        now: morning,
+        reminderTime: '20:00',
+        isLoggedToday: true,
+      ),
+      'Berikutnya: besok sekitar 20:00',
+    );
+
+    final exact = DateTime(2026, 12, 31, 20, 0);
+    expect(
+      formatNextReminderCaption(
+        now: exact,
+        reminderTime: '20:00',
+        isLoggedToday: false,
+      ),
+      'Berikutnya: besok sekitar 20:00',
+    );
+
+    final night = DateTime(2026, 12, 31, 21, 5);
+    expect(
+      formatNextReminderCaption(
+        now: night,
+        reminderTime: '20:00',
+        isLoggedToday: false,
+      ),
+      'Berikutnya: besok sekitar 20:00',
+    );
+
+    expect(
+      formatNextReminderCaption(
+        now: morning,
+        reminderTime: 'invalid',
+        isLoggedToday: false,
+      ),
+      isNull,
+    );
+  });
 }

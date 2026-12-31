@@ -1121,6 +1121,17 @@ class _ReminderSectionState extends ConsumerState<_ReminderSection>
         );
       }),
     );
+    final isLoggedToday = ref.watch(
+      streakProvider.select((s) => s.isLoggedToday),
+    );
+    ref.watch(currentMinutesProvider);
+    final nextCaption = cfg.enabled
+        ? formatNextReminderCaption(
+            now: ref.read(clockProvider)(),
+            reminderTime: cfg.time,
+            isLoggedToday: isLoggedToday,
+          )
+        : null;
 
     return _SettingsCard(
       children: [
@@ -1238,6 +1249,26 @@ class _ReminderSectionState extends ConsumerState<_ReminderSection>
             ),
           ),
         ),
+        if (nextCaption != null) ...[
+          const SizedBox(height: 8),
+          Semantics(
+            container: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                nextCaption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: colors.muted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        ],
         if (_permissionDenied) ...[
           const SizedBox(height: 10),
           Container(
