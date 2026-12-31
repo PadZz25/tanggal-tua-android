@@ -1,5 +1,8 @@
+import 'dart:ui' show Tristate;
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -160,6 +163,100 @@ void main() {
       await tester.pumpAndSettle();
       expect((await repo.getSettings()).reminderEnabled, isFalse);
       expect(client.scheduledSlots, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Pengingat card keeps header, Switch, and Jam pengingat as separate Semantics nodes',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      addTearDown(db.close);
+      await ensureSeeded(db, currentToday: '2026-12-31');
+      final repo = TanggalTuaRepository(db);
+      await repo.completeOnboarding(
+        openingBalance: 500000,
+        openingDate: '2026-12-01',
+        nextPayday: '2027-01-15',
+        paydayRepeat: PaydayRepeat.monthly,
+        paydayDay: 15,
+        theme: ThemePreference.light,
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          reminderNotificationClientProvider.overrideWithValue(
+            _SpyNotificationClient(),
+          ),
+          androidPlatformServiceProvider.overrideWithValue(
+            _SpyPlatformService(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      try {
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: appLightTheme,
+              home: const Scaffold(body: SettingsScreen()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final switchFinder = find.byKey(
+          const ValueKey('reminder_enabled_switch'),
+        );
+        await tester.scrollUntilVisible(
+          switchFinder,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        final switchNode = tester.getSemantics(switchFinder);
+        final switchData = switchNode.getSemanticsData();
+        expect(switchData.flagsCollection.isToggled, isNot(Tristate.none));
+        expect(switchData.hasAction(SemanticsAction.tap), isTrue);
+        expect(switchData.label, contains('Pengingat harian'));
+        expect(switchData.label, isNot(contains('Ingatkan catat harian')));
+        expect(switchData.label, isNot(contains('Jam pengingat')));
+
+        final timeNode = tester.getSemantics(
+          find.bySemanticsLabel(RegExp(r'^Jam pengingat')),
+        );
+        final timeData = timeNode.getSemanticsData();
+        expect(timeData.flagsCollection.isButton, isTrue);
+        expect(timeData.hasAction(SemanticsAction.tap), isTrue);
+
+        SemanticsNode? ancestor = timeNode.parent;
+        while (ancestor != null) {
+          expect(ancestor.id, isNot(switchNode.id));
+          ancestor = ancestor.parent;
+        }
+
+        final headerNode = tester.getSemantics(find.text('Pengingat'));
+        expect(headerNode.id, isNot(switchNode.id));
+        expect(
+          headerNode.getSemanticsData().label,
+          isNot(contains('Pengingat harian')),
+        );
+      } finally {
+        handle.dispose();
+      }
     },
   );
 }

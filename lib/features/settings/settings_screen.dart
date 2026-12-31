@@ -1125,56 +1125,64 @@ class _ReminderSectionState extends ConsumerState<_ReminderSection>
 
     return _SettingsCard(
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.notifications_none_rounded,
-              size: 19,
-              color: colors.primary,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        Semantics(
+          container: true,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.notifications_none_rounded,
+                size: 19,
+                color: colors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const _CardTitle('Pengingat'),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Ingatkan catat harian secara lokal di perangkat ini.',
+                      style: TextStyle(fontSize: 12, color: colors.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Semantics(
+          container: true,
+          child: MergeSemantics(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: colors.bg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: colors.borderSoft),
+              ),
+              child: Row(
                 children: [
-                  const _CardTitle('Pengingat'),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Ingatkan catat harian secara lokal di perangkat ini.',
-                    style: TextStyle(fontSize: 12, color: colors.muted),
+                  Expanded(
+                    child: Text(
+                      'Pengingat harian',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
+                    ),
+                  ),
+                  Switch(
+                    key: const ValueKey('reminder_enabled_switch'),
+                    value: cfg.enabled,
+                    onChanged: (next) => _toggleReminder(next, cfg.time),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          decoration: BoxDecoration(
-            color: colors.bg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: colors.borderSoft),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Pengingat harian',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: colors.ink,
-                  ),
-                ),
-              ),
-              Switch(
-                key: const ValueKey('reminder_enabled_switch'),
-                value: cfg.enabled,
-                onChanged: (next) => _toggleReminder(next, cfg.time),
-              ),
-            ],
           ),
         ),
         const SizedBox(height: 10),
