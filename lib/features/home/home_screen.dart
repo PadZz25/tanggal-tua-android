@@ -1,12 +1,16 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/database.dart';
 import '../../data/providers.dart';
+import '../../domain/banners.dart';
 import '../../domain/copy.dart';
 import '../../domain/dates.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
 import '../../domain/savings.dart';
+import '../../services/backup_export_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
@@ -44,7 +48,7 @@ class HomeScreen extends ConsumerWidget {
                 _HomeHeader(),
                 SizedBox(height: 8),
                 _HeroSection(),
-                _HomeBudgetAlertSection(),
+                _HomeBannerSection(),
                 SizedBox(height: 12),
                 _QuickChipsSection(),
                 SizedBox(height: 12),
@@ -189,7 +193,9 @@ class _HeroSection extends ConsumerWidget {
     final nextPayday = ref.watch(
       settingsProvider.select((s) => s.value?.nextPayday),
     );
-    final showPaydayBanner = ref.watch(paydayRolledBannerProvider);
+    final showPaydayBanner = ref.watch(
+      activeHomeBannerProvider.select((b) => b == HomeBannerKind.payday),
+    );
     final currentToday = ref.watch(todayProvider);
     if (homeState == null || nextPayday == null) return const SizedBox.shrink();
 
@@ -210,19 +216,258 @@ class _HeroSection extends ConsumerWidget {
   }
 }
 
-class _HomeBudgetAlertSection extends ConsumerWidget {
-  const _HomeBudgetAlertSection();
+class _HomeBannerSection extends ConsumerWidget {
+  const _HomeBannerSection();
+
+  Future<void> _markNoSpend(WidgetRef ref) async {
+    final repo = ref.read(repositoryProvider);
+    final toastNotifier = ref.read(toastProvider.notifier);
+    final mascotReaction = ref.read(mascotReactionTickProvider.notifier);
+    final mascotCelebration = ref.read(mascotCelebrationProvider.notifier);
+    final today = ref.read(todayProvider);
+    final lastCelebratedStreak =
+        ref.read(settingsProvider).value?.lastCelebratedStreak ?? 0;
+    final loggedTxDatesBefore =
+        ref.read(loggedTransactionDatesProvider).value ??
+        await repo.getLoggedTransactionDates();
+    final dayMarksBefore =
+        ref.read(dayMarksProvider).value ?? await repo.getAllDayMarks();
+    await markNoSpendTodayWithEffects(
+      repo: repo,
+      toastNotifier: toastNotifier,
+      mascotReaction: mascotReaction,
+      mascotCelebration: mascotCelebration,
+      loggedTxDatesBefore: loggedTxDatesBefore,
+      dayMarksBefore: dayMarksBefore,
+      lastCelebratedStreak: lastCelebratedStreak,
+      today: today,
+    );
+  }
+
+  Future<void> _exportBackup(WidgetRef ref) async {
+    final db = ref.read(databaseProvider);
+    final repo = ref.read(repositoryProvider);
+    final today = ref.read(todayProvider);
+    final shareFiles = ref.read(shareFilesProvider);
+    final toast = ref.read(toastProvider.notifier);
+    final outcome = await ref.read(jsonBackupExporterProvider)(
+      db: db,
+      repo: repo,
+      today: today,
+      shareFiles: shareFiles,
+    );
+    switch (outcome) {
+      case BackupExportOutcome.shared:
+        toast.show(message: 'Cadangan JSON berhasil dibagikan');
+      case BackupExportOutcome.dismissed:
+        toast.show(message: 'Ekspor dibatalkan');
+      case BackupExportOutcome.failed:
+        toast.show(message: 'Gagal menyiapkan cadangan JSON.');
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Decision 3 (Opsi A): single-banner priority payday > budget.
-    final showPaydayBanner = ref.watch(paydayRolledBannerProvider);
-    if (showPaydayBanner) return const SizedBox.shrink();
+    final activeBanner = ref.watch(activeHomeBannerProvider);
+    if (activeBanner == null || activeBanner == HomeBannerKind.payday) {
+      return const SizedBox.shrink();
+    }
+
+    final colors = context.appColors;
+
+    if (activeBanner == HomeBannerKind.reminder) {
+      final today = ref.watch(todayProvider);
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Container(
+          key: const ValueKey('home_reminder_banner'),
+          padding: const EdgeInsets.fromLTRB(14, 10, 6, 12),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: colors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.notifications_none_rounded,
+                    size: 18,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Belum catat hari ini?',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: colors.ink,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: IconButton(
+                      tooltip: 'Tutup pengingat hari ini',
+                      padding: EdgeInsets.zero,
+                      onPressed: () => ref
+                          .read(dismissedReminderDateProvider.notifier)
+                          .dismissForToday(today),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: colors.muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 8, top: 2),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(44, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: 'PlusJakartaSans',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      onPressed: () => ref
+                          .read(quickAddFocusTickProvider.notifier)
+                          .requestFocus(),
+                      child: const Text('Catat'),
+                    ),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(44, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        backgroundColor: colors.bg,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: 'PlusJakartaSans',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      onPressed: () => _markNoSpend(ref),
+                      child: const Text('Tidak ada pengeluaran'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (activeBanner == HomeBannerKind.backup) {
+      final today = ref.watch(todayProvider);
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Container(
+          key: const ValueKey('home_backup_banner'),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: colors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.download_rounded,
+                    size: 18,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Sudah 30 hari belum ekspor cadangan.',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: colors.ink,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      textStyle: const TextStyle(
+                        fontFamily: 'PlusJakartaSans',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    onPressed: () => _exportBackup(ref),
+                    child: const Text('Ekspor'),
+                  ),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      backgroundColor: colors.bg,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      textStyle: const TextStyle(
+                        fontFamily: 'PlusJakartaSans',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    onPressed: () => ref
+                        .read(repositoryProvider)
+                        .updateSettings(
+                          SettingsEntriesCompanion(
+                            backupSnoozeUntil: Value(addDays(today, 7)),
+                          ),
+                        ),
+                    child: const Text('Nanti'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     final alert = ref.watch(budgetHomeAlertProvider);
     if (alert == null) return const SizedBox.shrink();
 
-    final colors = context.appColors;
     final bgColor = alert.hasHabis
         ? colors.statusHabisBg
         : colors.statusHampirBg;

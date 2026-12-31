@@ -104,6 +104,11 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(quickAddFocusTickProvider, (prev, next) {
+      if (prev != next && mounted) {
+        _focusNode.requestFocus();
+      }
+    });
     final colors = context.appColors;
     final openingDate = ref.watch(
       settingsProvider.select((s) => s.value?.openingDate),

@@ -1,17 +1,22 @@
 import 'dart:async';
+import 'dart:convert';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'data/providers.dart';
 import 'data/seed.dart';
 import 'domain/dates.dart';
 import 'domain/models.dart';
+import 'domain/reminder.dart';
 import 'features/history/history_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
+import 'features/recovery/load_failure_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/summary/summary_screen.dart';
+import 'services/android_platform_service.dart';
+import 'services/reminder_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_toast.dart';
 
@@ -24,13 +29,20 @@ class TanggalTuaApp extends ConsumerStatefulWidget {
 
 class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
     with WidgetsBindingObserver {
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  late final AndroidPlatformService _platformService;
   bool _bootstrapping = true;
+  bool _platformReady = false;
   Object? _bootstrapError;
   Timer? _midnightTimer;
+  Timer? _reminderBannerTimer;
+  String? _pendingLaunchAction;
+  String? _lastSyncedReminderKey;
 
   @override
   void initState() {
     super.initState();
+    _platformService = ref.read(androidPlatformServiceProvider);
     WidgetsBinding.instance.addObserver(this);
     _scheduleMidnightTimer();
     _bootstrap();
@@ -40,6 +52,9 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
   void dispose() {
     _midnightTimer?.cancel();
     _midnightTimer = null;
+    _reminderBannerTimer?.cancel();
+    _reminderBannerTimer = null;
+    _platformService.setOnShortcutAction(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -50,24 +65,114 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
     _midnightTimer = Timer(delay, _handleDateChangeCheck);
   }
 
+  void _scheduleReminderBannerTimer() {
+    _reminderBannerTimer?.cancel();
+    _reminderBannerTimer = null;
+    final settings = ref.read(settingsProvider).value;
+    if (settings == null || !settings.reminderEnabled) return;
+    final delay = durationUntilReminderTime(
+      now: ref.read(clockProvider)(),
+      reminderTime: settings.reminderTime,
+    );
+    if (delay == null) return;
+    _reminderBannerTimer = Timer(delay, () {
+      if (!mounted) return;
+      ref.read(currentMinutesProvider.notifier).refresh();
+    });
+  }
+
   void _handleDateChangeCheck({bool forcePaydayCheck = false}) {
     if (!mounted) return;
     final previousToday = ref.read(todayProvider);
     ref.read(todayProvider.notifier).refresh();
+    ref.read(currentMinutesProvider.notifier).refresh();
     final dateChanged = ref.read(todayProvider) != previousToday;
     if (dateChanged) {
       ref.read(mascotCelebrationProvider.notifier).clear();
+      _lastSyncedReminderKey = null;
     }
     if (forcePaydayCheck || dateChanged) {
       unawaited(_checkPaydayRoll());
     }
     _scheduleMidnightTimer();
+    _scheduleReminderBannerTimer();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _handleDateChangeCheck(forcePaydayCheck: true);
+    }
+  }
+
+  String? _extractActionFromPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is Map && decoded['action'] is String) {
+        return decoded['action'] as String;
+      }
+    } catch (_) {
+      // Ignore malformed payload.
+    }
+    return null;
+  }
+
+  void _applyAction(String action) {
+    if (!mounted) return;
+    final settings = ref.read(settingsProvider).value;
+    if (settings == null || !settings.hasOnboarded) {
+      _pendingLaunchAction = action;
+      return;
+    }
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    if (action == 'summary') {
+      ref.read(activeTabProvider.notifier).setTab(2);
+    } else if (action == 'quick_add') {
+      ref.read(activeTabProvider.notifier).setTab(0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(quickAddFocusTickProvider.notifier).requestFocus();
+        }
+      });
+    }
+  }
+
+  Future<void> _initPlatformIntegrations() async {
+    final platform = _platformService;
+    final notifications = ref.read(reminderNotificationClientProvider);
+
+    platform.setOnShortcutAction((action) => _applyAction(action));
+
+    try {
+      final dismissedDate = await platform.getDismissedReminderDate();
+      if (mounted) {
+        ref
+            .read(dismissedReminderDateProvider.notifier)
+            .hydrate(dismissedDate);
+      }
+
+      await notifications.initialize(
+        onNotificationTap: (payload) {
+          final action = _extractActionFromPayload(payload) ?? 'quick_add';
+          _applyAction(action);
+        },
+      );
+
+      final launchPayload = await notifications.getLaunchPayload();
+      final shortcutAction = await platform.getInitialShortcutAction();
+      final initialAction =
+          shortcutAction ?? _extractActionFromPayload(launchPayload);
+      if (initialAction != null && mounted) {
+        _applyAction(initialAction);
+      }
+    } catch (_) {
+      // Never block app startup on platform integration errors.
+    } finally {
+      if (mounted) {
+        _platformReady = true;
+        _triggerReminderSyncIfReady();
+      }
     }
   }
 
@@ -82,6 +187,8 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
           _bootstrapping = false;
           _bootstrapError = null;
         });
+        _scheduleReminderBannerTimer();
+        unawaited(_initPlatformIntegrations());
       }
     } catch (err) {
       if (mounted) {
@@ -103,6 +210,48 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
     }
   }
 
+  void _triggerReminderSyncIfReady() {
+    if (!mounted || !_platformReady || _bootstrapping || _bootstrapError != null) {
+      return;
+    }
+    final settings = ref.read(settingsProvider).value;
+    final hasTxDates = ref.read(loggedTransactionDatesProvider).hasValue;
+    final hasDayMarks = ref.read(dayMarksProvider).hasValue;
+    if (settings == null || !hasTxDates || !hasDayMarks) return;
+    _syncReminderIfChanged(
+      enabled: settings.reminderEnabled,
+      reminderTime: settings.reminderTime,
+      isLoggedToday: ref.read(streakProvider).isLoggedToday,
+      today: ref.read(todayProvider),
+    );
+  }
+
+  void _syncReminderIfChanged({
+    required bool? enabled,
+    required String? reminderTime,
+    required bool isLoggedToday,
+    required String today,
+  }) {
+    if (!_platformReady || _bootstrapping || _bootstrapError != null) return;
+    if (enabled == null || reminderTime == null) return;
+    final key = '$enabled|$reminderTime|$isLoggedToday|$today';
+    if (_lastSyncedReminderKey == key) return;
+    _lastSyncedReminderKey = key;
+
+    final client = ref.read(reminderNotificationClientProvider);
+    final now = ref.read(clockProvider)();
+    unawaited(
+      syncDailyReminderNotification(
+        client: client,
+        enabled: enabled,
+        reminderTime: reminderTime,
+        isLoggedToday: isLoggedToday,
+        now: now,
+      ),
+    );
+    _scheduleReminderBannerTimer();
+  }
+
   ThemeMode _resolveThemeMode(ThemePreference? pref) {
     switch (pref) {
       case ThemePreference.light:
@@ -118,6 +267,32 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
   @override
   Widget build(BuildContext context) {
     final themePref = ref.watch(settingsProvider.select((s) => s.value?.theme));
+    final reminderCfg = ref.watch(
+      settingsProvider.select((s) {
+        final v = s.value;
+        if (v == null) return null;
+        return (enabled: v.reminderEnabled, time: v.reminderTime);
+      }),
+    );
+    final today = ref.watch(todayProvider);
+    final isLoggedToday = ref.watch(streakProvider.select((s) => s.isLoggedToday));
+    final hasTxDates = ref.watch(
+      loggedTransactionDatesProvider.select((v) => v.hasValue),
+    );
+    final hasDayMarks = ref.watch(dayMarksProvider.select((v) => v.hasValue));
+
+    if (reminderCfg != null && hasTxDates && hasDayMarks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _syncReminderIfChanged(
+          enabled: reminderCfg.enabled,
+          reminderTime: reminderCfg.time,
+          isLoggedToday: isLoggedToday,
+          today: today,
+        );
+      });
+    }
+
     final routeState = ref.watch(
       settingsProvider.select(
         (s) => (
@@ -129,7 +304,16 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
     );
     final themeMode = _resolveThemeMode(themePref);
 
+    if (routeState.hasOnboarded && _pendingLaunchAction != null) {
+      final pending = _pendingLaunchAction!;
+      _pendingLaunchAction = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _applyAction(pending);
+      });
+    }
+
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'Tanggal Tua',
       debugShowCheckedModeBanner: false,
       theme: appLightTheme,
@@ -140,43 +324,22 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
       home: _bootstrapping
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : _bootstrapError != null
-          ? Scaffold(
-              body: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'Gagal menyiapkan database lokal.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: () {
-                          setState(() {
-                            _bootstrapping = true;
-                            _bootstrapError = null;
-                          });
-                          _bootstrap();
-                        },
-                        child: const Text('Coba lagi'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+          ? LoadFailureScreen(
+              onRetry: () {
+                setState(() {
+                  _bootstrapping = true;
+                  _bootstrapError = null;
+                });
+                _bootstrap();
+              },
             )
           : routeState.isLoading
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : routeState.hasError
-          ? const Scaffold(
-              body: Center(child: Text('Gagal membaca pengaturan.')),
+          ? LoadFailureScreen(
+              onRetry: () {
+                ref.invalidate(settingsProvider);
+              },
             )
           : !routeState.hasOnboarded
           ? const OnboardingScreen()

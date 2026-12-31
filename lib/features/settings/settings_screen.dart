@@ -1,14 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:drift/drift.dart' show Value;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../data/database.dart';
 import '../../data/export_import.dart';
@@ -17,6 +13,9 @@ import '../../domain/copy.dart';
 import '../../domain/dates.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
+import '../../domain/reminder.dart';
+import '../../services/backup_export_service.dart';
+import '../../services/reminder_notification_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
@@ -106,6 +105,8 @@ class SettingsScreen extends ConsumerWidget {
           const _TanggalTuaThresholdSection(),
           const SizedBox(height: 16),
           const _TemplatesSection(),
+          const SizedBox(height: 16),
+          const _ReminderSection(),
           const SizedBox(height: 16),
           const _DataSection(),
           const SizedBox(height: 16),
@@ -987,6 +988,297 @@ class _TemplatesSection extends ConsumerWidget {
   }
 }
 
+class _ReminderSection extends ConsumerStatefulWidget {
+  const _ReminderSection();
+
+  @override
+  ConsumerState<_ReminderSection> createState() => _ReminderSectionState();
+}
+
+class _ReminderSectionState extends ConsumerState<_ReminderSection>
+    with WidgetsBindingObserver {
+  bool _permissionDenied = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkPermissionIfEnabled();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkPermissionIfEnabled();
+    }
+  }
+
+  Future<void> _checkPermissionIfEnabled() async {
+    final enabled =
+        ref.read(settingsProvider).value?.reminderEnabled ?? false;
+    if (!enabled) {
+      if (_permissionDenied && mounted) {
+        setState(() => _permissionDenied = false);
+      }
+      return;
+    }
+    final granted = await ref
+        .read(reminderNotificationClientProvider)
+        .areNotificationsEnabled();
+    if (mounted && _permissionDenied != !granted) {
+      setState(() => _permissionDenied = !granted);
+    }
+  }
+
+  Future<void> _syncNow({
+    required bool enabled,
+    required String reminderTime,
+  }) async {
+    final client = ref.read(reminderNotificationClientProvider);
+    final isLoggedToday = ref.read(streakProvider).isLoggedToday;
+    final now = ref.read(clockProvider)();
+    await syncDailyReminderNotification(
+      client: client,
+      enabled: enabled,
+      reminderTime: reminderTime,
+      isLoggedToday: isLoggedToday,
+      now: now,
+    );
+  }
+
+  Future<void> _toggleReminder(bool nextValue, String reminderTime) async {
+    final repo = ref.read(repositoryProvider);
+    final client = ref.read(reminderNotificationClientProvider);
+    final toast = ref.read(toastProvider.notifier);
+
+    if (!nextValue) {
+      await repo.updateSettings(
+        const SettingsEntriesCompanion(reminderEnabled: Value(false)),
+      );
+      await _syncNow(enabled: false, reminderTime: reminderTime);
+      if (mounted) setState(() => _permissionDenied = false);
+      toast.show(message: 'Pengingat harian dimatikan');
+      return;
+    }
+
+    final granted = await client.requestPermission();
+    if (!granted) {
+      await repo.updateSettings(
+        const SettingsEntriesCompanion(reminderEnabled: Value(false)),
+      );
+      await _syncNow(enabled: false, reminderTime: reminderTime);
+      if (mounted) setState(() => _permissionDenied = true);
+      return;
+    }
+
+    await repo.updateSettings(
+      const SettingsEntriesCompanion(reminderEnabled: Value(true)),
+    );
+    await _syncNow(enabled: true, reminderTime: reminderTime);
+    if (mounted) setState(() => _permissionDenied = false);
+    toast.show(message: 'Pengingat harian aktif · $reminderTime');
+  }
+
+  Future<void> _pickTime(bool enabled, String currentTime) async {
+    final parts = parseTimeParts(currentTime) ?? (hour: 20, minute: 0);
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: parts.hour, minute: parts.minute),
+      helpText: 'Pilih jam pengingat harian',
+      builder: (ctx, child) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
+        child: child ?? const SizedBox.shrink(),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final formatted =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    await ref.read(repositoryProvider).updateSettings(
+      SettingsEntriesCompanion(reminderTime: Value(formatted)),
+    );
+    if (enabled) {
+      await _syncNow(enabled: true, reminderTime: formatted);
+    }
+    ref
+        .read(toastProvider.notifier)
+        .show(message: 'Jam pengingat diubah ke $formatted');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final cfg = ref.watch(
+      settingsProvider.select((s) {
+        final v = s.value;
+        return (
+          enabled: v?.reminderEnabled ?? false,
+          time: v?.reminderTime ?? '20:00',
+        );
+      }),
+    );
+
+    return _SettingsCard(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.notifications_none_rounded,
+              size: 19,
+              color: colors.primary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _CardTitle('Pengingat'),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Ingatkan catat harian secara lokal di perangkat ini.',
+                    style: TextStyle(fontSize: 12, color: colors.muted),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: colors.bg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.borderSoft),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Pengingat harian',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink,
+                  ),
+                ),
+              ),
+              Switch(
+                key: const ValueKey('reminder_enabled_switch'),
+                value: cfg.enabled,
+                onChanged: (next) => _toggleReminder(next, cfg.time),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Semantics(
+          container: true,
+          button: true,
+          label: 'Jam pengingat ${cfg.time}. Ketuk untuk ubah',
+          child: Material(
+            color: colors.bg,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: colors.borderControl),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => _pickTime(cfg.enabled, cfg.time),
+              child: ExcludeSemantics(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Jam pengingat',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: colors.ink,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          cfg.time,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: colors.primary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 18,
+                          color: colors.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (_permissionDenied) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: colors.statusHabisBg,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Izin notifikasi belum aktif. Aktifkan di Pengaturan HP.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: colors.warmInk,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      foregroundColor: colors.warmInk,
+                      side: BorderSide(color: colors.warmInk),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () => ref
+                        .read(androidPlatformServiceProvider)
+                        .openNotificationSettings(),
+                    child: const Text('Buka pengaturan'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class _DataSection extends ConsumerStatefulWidget {
   const _DataSection();
 
@@ -1006,38 +1298,35 @@ class _DataSectionState extends ConsumerState<_DataSection> {
     setState(() => _busy = true);
     try {
       final db = ref.read(databaseProvider);
+      final repo = ref.read(repositoryProvider);
       final today = ref.read(todayProvider);
-      final content = isCsv ? await exportToCsv(db) : await exportToJson(db);
-      final dir = await getTemporaryDirectory();
-      final name = isCsv
-          ? 'tanggal-tua-transaksi-$today.csv'
-          : 'tanggal-tua-backup-$today.json';
-      final file = File(p.join(dir.path, name));
-      await file.writeAsString(content, flush: true);
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [
-            XFile(
-              file.path,
-              mimeType: isCsv ? 'text/csv' : 'application/json',
-              name: name,
-            ),
-          ],
-          text: isCsv ? 'Ekspor CSV Tanggal Tua' : 'Cadangan JSON Tanggal Tua',
-        ),
-      );
+      final shareFiles = ref.read(shareFilesProvider);
+      final outcome = isCsv
+          ? await exportAndShareCsv(
+              db: db,
+              today: today,
+              shareFiles: shareFiles,
+            )
+          : await ref.read(jsonBackupExporterProvider)(
+              db: db,
+              repo: repo,
+              today: today,
+              shareFiles: shareFiles,
+            );
       if (mounted) {
-        ref.read(toastProvider.notifier).show(
-          message: isCsv
-              ? 'Berkas CSV siap dibagikan'
-              : 'Cadangan JSON siap dibagikan',
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        ref
-            .read(toastProvider.notifier)
-            .show(message: 'Gagal menyiapkan berkas ekspor.');
+        final toast = ref.read(toastProvider.notifier);
+        switch (outcome) {
+          case BackupExportOutcome.shared:
+            toast.show(
+              message: isCsv
+                  ? 'Berkas CSV berhasil dibagikan'
+                  : 'Cadangan JSON berhasil dibagikan',
+            );
+          case BackupExportOutcome.dismissed:
+            toast.show(message: 'Ekspor dibatalkan');
+          case BackupExportOutcome.failed:
+            toast.show(message: 'Gagal menyiapkan berkas ekspor.');
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);

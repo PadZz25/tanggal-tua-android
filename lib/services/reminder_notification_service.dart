@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -36,13 +40,19 @@ abstract class ReminderNotificationClient {
 class FlutterLocalReminderClient implements ReminderNotificationClient {
   FlutterLocalReminderClient(this._platformService);
 
+  static bool get _isAndroid => !kIsWeb && Platform.isAndroid;
+  static bool _tzInitialized = false;
+
   final AndroidPlatformService _platformService;
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
 
   Future<void> _configureTimeZone() async {
-    tz_data.initializeTimeZones();
+    if (!_tzInitialized) {
+      tz_data.initializeTimeZones();
+      _tzInitialized = true;
+    }
     final tzName = await _platformService.getLocalTimeZone();
     if (tzName != null && tzName.isNotEmpty) {
       try {
@@ -67,53 +77,89 @@ class FlutterLocalReminderClient implements ReminderNotificationClient {
   Future<void> initialize({
     required void Function(String? payload) onNotificationTap,
   }) async {
-    if (_initialized) return;
-    await _configureTimeZone();
-    const settings = InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-    );
-    await _plugin.initialize(
-      settings: settings,
-      onDidReceiveNotificationResponse: (response) {
-        onNotificationTap(response.payload);
-      },
-    );
-    _initialized = true;
+    if (!_isAndroid || _initialized) return;
+    try {
+      await _configureTimeZone();
+      const settings = InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      );
+      await _plugin.initialize(
+        settings: settings,
+        onDidReceiveNotificationResponse: (response) {
+          onNotificationTap(response.payload);
+        },
+      );
+      _initialized = true;
+    } on MissingPluginException {
+      // Non-Android / widget test environment without platform channel.
+    } on PlatformException {
+      // Ignore initialization failure so app startup is never blocked.
+    } catch (_) {
+      // Ignore unsupported test binding errors from plugin platform lookup.
+    }
   }
 
   @override
   Future<String?> getLaunchPayload() async {
-    final details = await _plugin.getNotificationAppLaunchDetails();
-    if (details?.didNotificationLaunchApp == true) {
-      return details?.notificationResponse?.payload;
+    if (!_initialized) return null;
+    try {
+      final details = await _plugin.getNotificationAppLaunchDetails();
+      if (details?.didNotificationLaunchApp == true) {
+        return details?.notificationResponse?.payload;
+      }
+      return null;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
     }
-    return null;
   }
 
   @override
   Future<bool> requestPermission() async {
+    if (!_initialized) return false;
     final android = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
     if (android == null) return false;
-    return (await android.requestNotificationsPermission()) ?? false;
+    try {
+      return (await android.requestNotificationsPermission()) ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
   }
 
   @override
   Future<bool> areNotificationsEnabled() async {
+    if (!_initialized) return false;
     final android = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
     if (android == null) return false;
-    return (await android.areNotificationsEnabled()) ?? false;
+    try {
+      return (await android.areNotificationsEnabled()) ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
   }
 
   @override
   Future<void> cancelAllDailyReminders() async {
+    if (!_initialized) return;
     for (final id in allDailyReminderNotificationIds) {
-      await _plugin.cancel(id: id);
+      try {
+        await _plugin.cancel(id: id);
+      } on MissingPluginException {
+        return;
+      } on PlatformException {
+        return;
+      }
     }
   }
 
@@ -124,6 +170,7 @@ class FlutterLocalReminderClient implements ReminderNotificationClient {
     required String body,
     required String payload,
   }) async {
+    if (!_initialized) return;
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
         dailyReminderChannelId,

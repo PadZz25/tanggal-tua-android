@@ -49,6 +49,10 @@ final shareFilesProvider = Provider<ShareFilesCallback>(
   (ref) => SharePlus.instance.share,
 );
 
+final jsonBackupExporterProvider = Provider<JsonBackupExporter>(
+  (ref) => exportAndShareJsonBackup,
+);
+
 final quickAddFocusTickProvider =
     NotifierProvider<QuickAddFocusTickNotifier, int>(
       QuickAddFocusTickNotifier.new,

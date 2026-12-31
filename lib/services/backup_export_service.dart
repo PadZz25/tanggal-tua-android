@@ -11,6 +11,15 @@ import '../data/repositories.dart';
 
 typedef ShareFilesCallback = Future<ShareResult> Function(ShareParams params);
 
+typedef JsonBackupExporter = Future<BackupExportOutcome> Function({
+  required AppDatabase db,
+  required TanggalTuaRepository repo,
+  required String today,
+  required ShareFilesCallback shareFiles,
+  String? nowIso,
+  Directory? tempDir,
+});
+
 enum BackupExportOutcome { shared, dismissed, failed }
 
 /// Exports JSON and only persists `lastExportAt` (clearing any snooze)

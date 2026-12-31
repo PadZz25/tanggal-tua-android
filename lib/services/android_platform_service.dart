@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 abstract class AndroidPlatformService {
@@ -12,16 +15,19 @@ abstract class AndroidPlatformService {
 
 class MethodChannelAndroidPlatformService implements AndroidPlatformService {
   MethodChannelAndroidPlatformService() {
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'onShortcutAction') {
-        final action = call.arguments as String?;
-        if (action != null) {
-          _onShortcutAction?.call(action);
+    if (_isAndroid) {
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'onShortcutAction') {
+          final action = call.arguments as String?;
+          if (action != null) {
+            _onShortcutAction?.call(action);
+          }
         }
-      }
-    });
+      });
+    }
   }
 
+  static bool get _isAndroid => !kIsWeb && Platform.isAndroid;
   static const _channel = MethodChannel('com.padzz25.tanggaltua/platform');
   void Function(String action)? _onShortcutAction;
 
@@ -32,6 +38,7 @@ class MethodChannelAndroidPlatformService implements AndroidPlatformService {
 
   @override
   Future<String?> getInitialShortcutAction() async {
+    if (!_isAndroid) return null;
     try {
       return await _channel.invokeMethod<String>('getInitialShortcutAction');
     } on MissingPluginException {
@@ -43,6 +50,7 @@ class MethodChannelAndroidPlatformService implements AndroidPlatformService {
 
   @override
   Future<String?> getLocalTimeZone() async {
+    if (!_isAndroid) return null;
     try {
       return await _channel.invokeMethod<String>('getLocalTimeZone');
     } on MissingPluginException {
@@ -54,6 +62,7 @@ class MethodChannelAndroidPlatformService implements AndroidPlatformService {
 
   @override
   Future<void> openNotificationSettings() async {
+    if (!_isAndroid) return;
     try {
       await _channel.invokeMethod<void>('openNotificationSettings');
     } on MissingPluginException {
@@ -65,6 +74,7 @@ class MethodChannelAndroidPlatformService implements AndroidPlatformService {
 
   @override
   Future<bool> shouldShowNotificationRationale() async {
+    if (!_isAndroid) return false;
     try {
       return await _channel.invokeMethod<bool>(
             'shouldShowNotificationRationale',
@@ -79,6 +89,7 @@ class MethodChannelAndroidPlatformService implements AndroidPlatformService {
 
   @override
   Future<String?> getDismissedReminderDate() async {
+    if (!_isAndroid) return null;
     try {
       return await _channel.invokeMethod<String>('getDismissedReminderDate');
     } on MissingPluginException {
@@ -90,6 +101,7 @@ class MethodChannelAndroidPlatformService implements AndroidPlatformService {
 
   @override
   Future<void> setDismissedReminderDate(String date) async {
+    if (!_isAndroid) return;
     try {
       await _channel.invokeMethod<void>('setDismissedReminderDate', date);
     } on MissingPluginException {
