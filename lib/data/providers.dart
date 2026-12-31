@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../domain/allowance.dart';
+import '../domain/banners.dart';
 import '../domain/budgets.dart';
 import '../domain/copy.dart';
 import '../domain/dates.dart';
@@ -10,9 +12,13 @@ import '../domain/goals.dart';
 import '../domain/insights.dart';
 import '../domain/models.dart';
 import '../domain/parser/keywords.dart';
+import '../domain/reminder.dart';
 import '../domain/savings.dart';
 import '../domain/streak.dart';
 import '../domain/summary.dart';
+import '../services/android_platform_service.dart';
+import '../services/backup_export_service.dart';
+import '../services/reminder_notification_service.dart';
 import 'database.dart';
 import 'repositories.dart';
 
@@ -27,6 +33,74 @@ final repositoryProvider = Provider<TanggalTuaRepository>((ref) {
 });
 
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+final androidPlatformServiceProvider = Provider<AndroidPlatformService>(
+  (ref) => MethodChannelAndroidPlatformService(),
+);
+
+final reminderNotificationClientProvider =
+    Provider<ReminderNotificationClient>(
+      (ref) => FlutterLocalReminderClient(
+        ref.watch(androidPlatformServiceProvider),
+      ),
+    );
+
+final shareFilesProvider = Provider<ShareFilesCallback>(
+  (ref) => SharePlus.instance.share,
+);
+
+final quickAddFocusTickProvider =
+    NotifierProvider<QuickAddFocusTickNotifier, int>(
+      QuickAddFocusTickNotifier.new,
+    );
+
+class QuickAddFocusTickNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void requestFocus() => state += 1;
+}
+
+final currentMinutesProvider = NotifierProvider<CurrentMinutesNotifier, int>(
+  CurrentMinutesNotifier.new,
+);
+
+class CurrentMinutesNotifier extends Notifier<int> {
+  @override
+  int build() => getCurrentLocalMinutes(ref.read(clockProvider)());
+
+  void refresh() {
+    final current = getCurrentLocalMinutes(ref.read(clockProvider)());
+    if (state != current) {
+      state = current;
+    }
+  }
+}
+
+final dismissedReminderDateProvider =
+    NotifierProvider<DismissedReminderDateNotifier, String?>(
+      DismissedReminderDateNotifier.new,
+    );
+
+class DismissedReminderDateNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void hydrate(String? date) {
+    if (state != date) state = date;
+  }
+
+  Future<void> dismissForToday(String today) async {
+    state = today;
+    await ref
+        .read(androidPlatformServiceProvider)
+        .setDismissedReminderDate(today);
+  }
+}
+
+final transactionCountProvider = StreamProvider<int>((ref) {
+  return ref.watch(repositoryProvider).watchTransactionCount();
+});
 
 final todayProvider = NotifierProvider<TodayNotifier, String>(
   TodayNotifier.new,
@@ -705,3 +779,55 @@ final primaryActiveGoalProvider =
       if (metrics == null) return null;
       return (goal: primary, metrics: metrics);
     });
+
+final activeHomeBannerProvider = Provider<HomeBannerKind?>((ref) {
+  final payday = ref.watch(paydayRolledBannerProvider);
+  final today = ref.watch(todayProvider);
+  final currentMinutes = ref.watch(currentMinutesProvider);
+  final dismissedDate = ref.watch(dismissedReminderDateProvider);
+  final reminderConfig = ref.watch(
+    settingsProvider.select((s) {
+      final v = s.value;
+      if (v == null) return null;
+      return (
+        reminderEnabled: v.reminderEnabled,
+        reminderTime: v.reminderTime,
+        lastExportAt: v.lastExportAt,
+        backupSnoozeUntil: v.backupSnoozeUntil,
+      );
+    }),
+  );
+  final txDates = ref.watch(loggedTransactionDatesProvider).value ?? const {};
+  final dayMarks = ref.watch(dayMarksProvider).value ?? const [];
+  final loggedDates = <String>{
+    ...txDates,
+    for (final m in dayMarks)
+      if (m.kind == 'no_spend') m.date,
+  };
+  final budgetAlert = ref.watch(budgetHomeAlertProvider);
+  final txCount = ref.watch(transactionCountProvider).value ?? 0;
+
+  final reminder = reminderConfig != null &&
+      shouldShowDailyReminder(
+        enabled: reminderConfig.reminderEnabled,
+        reminderTime: reminderConfig.reminderTime,
+        currentMinutes: currentMinutes,
+        today: today,
+        dismissedDate: dismissedDate,
+        loggedDates: loggedDates,
+      );
+  final backup = reminderConfig != null &&
+      shouldShowBackupReminder(
+        transactionsCount: txCount,
+        lastExportAt: reminderConfig.lastExportAt,
+        backupSnoozeUntil: reminderConfig.backupSnoozeUntil,
+        today: today,
+      );
+
+  return pickHomeBanner(
+    payday: payday,
+    reminder: reminder,
+    budget: budgetAlert != null,
+    backup: backup,
+  );
+});

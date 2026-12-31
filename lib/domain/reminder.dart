@@ -56,6 +56,133 @@ Duration? durationUntilReminderTime({
   return diff + const Duration(seconds: 1);
 }
 
+/// All notification IDs owned by the daily reminder scheduler.
+/// - `1001..1007`: weekly repeating slots keyed by ISO weekday (`1000 + weekday`).
+/// - `1011..1014`: one-shot catch-up backups for `+7..+28` days when today is skipped.
+const List<int> allDailyReminderNotificationIds = [
+  1001,
+  1002,
+  1003,
+  1004,
+  1005,
+  1006,
+  1007,
+  1011,
+  1012,
+  1013,
+  1014,
+];
+
+class ReminderScheduleSlot {
+  const ReminderScheduleSlot({
+    required this.id,
+    required this.scheduledAt,
+    required this.repeatWeekly,
+  });
+
+  final int id;
+  final DateTime scheduledAt;
+  final bool repeatWeekly;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReminderScheduleSlot &&
+          id == other.id &&
+          scheduledAt == other.scheduledAt &&
+          repeatWeekly == other.repeatWeekly;
+
+  @override
+  int get hashCode => Object.hash(id, scheduledAt, repeatWeekly);
+}
+
+/// Computes weekday-slot notification schedules for `flutter_local_notifications`.
+/// Avoids `DateTimeComponents.time`, which snaps a future tomorrow trigger back
+/// to today when today's wall-clock time has not yet passed.
+List<ReminderScheduleSlot> computeDailyReminderSlots({
+  required DateTime now,
+  required String reminderTime,
+  required bool isLoggedToday,
+}) {
+  final parts = parseTimeParts(reminderTime);
+  if (parts == null) return const [];
+
+  final candidateToday = DateTime(
+    now.year,
+    now.month,
+    now.day,
+    parts.hour,
+    parts.minute,
+  );
+  final skipTodaySlot = isLoggedToday && !now.isAfter(candidateToday);
+  final slots = <ReminderScheduleSlot>[];
+
+  if (!skipTodaySlot) {
+    for (var offset = 0; offset < 7; offset++) {
+      var day = DateTime(
+        now.year,
+        now.month,
+        now.day + offset,
+        parts.hour,
+        parts.minute,
+      );
+      if (!day.isAfter(now)) {
+        day = DateTime(
+          now.year,
+          now.month,
+          now.day + offset + 7,
+          parts.hour,
+          parts.minute,
+        );
+      }
+      slots.add(
+        ReminderScheduleSlot(
+          id: 1000 + day.weekday,
+          scheduledAt: day,
+          repeatWeekly: true,
+        ),
+      );
+    }
+    return slots;
+  }
+
+  // Skip today cleanly: keep the other 6 weekdays repeating forever,
+  // and schedule 4 weekly one-shot catch-ups for today's weekday (+7..+28 days).
+  for (var offset = 1; offset < 7; offset++) {
+    final day = DateTime(
+      now.year,
+      now.month,
+      now.day + offset,
+      parts.hour,
+      parts.minute,
+    );
+    slots.add(
+      ReminderScheduleSlot(
+        id: 1000 + day.weekday,
+        scheduledAt: day,
+        repeatWeekly: true,
+      ),
+    );
+  }
+  for (var week = 1; week <= 4; week++) {
+    final day = DateTime(
+      now.year,
+      now.month,
+      now.day + week * 7,
+      parts.hour,
+      parts.minute,
+    );
+    slots.add(
+      ReminderScheduleSlot(
+        id: 1010 + week,
+        scheduledAt: day,
+        repeatWeekly: false,
+      ),
+    );
+  }
+  return slots;
+}
+
 /// Computes the next local trigger DateTime for the daily reminder notification.
 /// If already logged today or today's trigger has passed, schedules for tomorrow.
 DateTime? computeNextReminderTrigger({

@@ -112,4 +112,65 @@ void main() {
       isNull,
     );
   });
+
+  test('computeDailyReminderSlots handles unlogged, logged today, after time, and invalid', () {
+    // 2026-12-31 is Thursday (weekday == 4)
+    final before = DateTime(2026, 12, 31, 10, 0);
+
+    // Unlogged before time: 7 weekly slots including today (id 1004).
+    final unloggedSlots = computeDailyReminderSlots(
+      now: before,
+      reminderTime: '20:00',
+      isLoggedToday: false,
+    );
+    expect(unloggedSlots.length, 7);
+    expect(unloggedSlots.every((s) => s.repeatWeekly), isTrue);
+    expect(
+      unloggedSlots.firstWhere((s) => s.id == 1004).scheduledAt,
+      DateTime(2026, 12, 31, 20, 0),
+    );
+
+    // Logged before time: 6 weekly slots (no today 1004) + 4 one-shot backups (+7..+28d).
+    final loggedSlots = computeDailyReminderSlots(
+      now: before,
+      reminderTime: '20:00',
+      isLoggedToday: true,
+    );
+    expect(loggedSlots.length, 10);
+    expect(loggedSlots.where((s) => s.repeatWeekly).length, 6);
+    expect(loggedSlots.any((s) => s.id == 1004), isFalse);
+    final backups = loggedSlots.where((s) => !s.repeatWeekly).toList();
+    expect(backups.length, 4);
+    expect(backups.first.id, 1011);
+    expect(backups.first.scheduledAt, DateTime(2027, 1, 7, 20, 0));
+    expect(backups.last.id, 1014);
+    expect(backups.last.scheduledAt, DateTime(2027, 1, 28, 20, 0));
+
+    // After time (even unlogged): 7 weekly slots, today's weekday shifted to +7d.
+    final after = DateTime(2026, 12, 31, 21, 0);
+    final afterSlots = computeDailyReminderSlots(
+      now: after,
+      reminderTime: '20:00',
+      isLoggedToday: false,
+    );
+    expect(afterSlots.length, 7);
+    expect(
+      afterSlots.firstWhere((s) => s.id == 1004).scheduledAt,
+      DateTime(2027, 1, 7, 20, 0),
+    );
+    expect(
+      afterSlots.firstWhere((s) => s.id == 1005).scheduledAt,
+      DateTime(2027, 1, 1, 20, 0),
+    );
+
+    // Invalid time -> empty.
+    expect(
+      computeDailyReminderSlots(
+        now: before,
+        reminderTime: 'bad',
+        isLoggedToday: false,
+      ),
+      isEmpty,
+    );
+  });
 }

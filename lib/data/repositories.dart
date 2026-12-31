@@ -371,6 +371,16 @@ class TanggalTuaRepository {
     return rows.map(mapTransaction).toList();
   }
 
+  Stream<int> watchTransactionCount() {
+    return db
+        .customSelect(
+          'SELECT COUNT(*) AS cnt FROM transactions',
+          readsFrom: {db.transactions},
+        )
+        .watchSingle()
+        .map((row) => row.read<int>('cnt'));
+  }
+
   Future<TransactionRecord> addTransaction({
     required TransactionType type,
     required int amount,
