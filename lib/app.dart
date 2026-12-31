@@ -16,7 +16,6 @@ import 'features/recovery/load_failure_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/summary/summary_screen.dart';
 import 'services/android_platform_service.dart';
-import 'services/reminder_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_toast.dart';
 
@@ -37,7 +36,6 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
   Timer? _midnightTimer;
   Timer? _reminderBannerTimer;
   String? _pendingLaunchAction;
-  String? _lastSyncedReminderKey;
 
   @override
   void initState() {
@@ -89,7 +87,7 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
     final dateChanged = ref.read(todayProvider) != previousToday;
     if (dateChanged) {
       ref.read(mascotCelebrationProvider.notifier).clear();
-      _lastSyncedReminderKey = null;
+      ref.read(reminderSyncCoordinatorProvider).invalidate();
     }
     if (forcePaydayCheck || dateChanged) {
       unawaited(_checkPaydayRoll());
@@ -234,20 +232,16 @@ class _TanggalTuaAppState extends ConsumerState<TanggalTuaApp>
   }) {
     if (!_platformReady || _bootstrapping || _bootstrapError != null) return;
     if (enabled == null || reminderTime == null) return;
-    final key = '$enabled|$reminderTime|$isLoggedToday|$today';
-    if (_lastSyncedReminderKey == key) return;
-    _lastSyncedReminderKey = key;
-
-    final client = ref.read(reminderNotificationClientProvider);
     final now = ref.read(clockProvider)();
     unawaited(
-      syncDailyReminderNotification(
-        client: client,
-        enabled: enabled,
-        reminderTime: reminderTime,
-        isLoggedToday: isLoggedToday,
-        now: now,
-      ),
+      ref
+          .read(reminderSyncCoordinatorProvider)
+          .sync(
+            enabled: enabled,
+            reminderTime: reminderTime,
+            isLoggedToday: isLoggedToday,
+            now: now,
+          ),
     );
     _scheduleReminderBannerTimer();
   }

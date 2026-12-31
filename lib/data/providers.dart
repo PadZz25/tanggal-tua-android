@@ -45,6 +45,12 @@ final reminderNotificationClientProvider =
       ),
     );
 
+final reminderSyncCoordinatorProvider = Provider<ReminderSyncCoordinator>(
+  (ref) => ReminderSyncCoordinator(
+    ref.watch(reminderNotificationClientProvider),
+  ),
+);
+
 final shareFilesProvider = Provider<ShareFilesCallback>(
   (ref) => SharePlus.instance.share,
 );

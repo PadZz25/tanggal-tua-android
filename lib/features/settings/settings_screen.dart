@@ -15,7 +15,6 @@ import '../../domain/models.dart';
 import '../../domain/money.dart';
 import '../../domain/reminder.dart';
 import '../../services/backup_export_service.dart';
-import '../../services/reminder_notification_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
@@ -1040,16 +1039,16 @@ class _ReminderSectionState extends ConsumerState<_ReminderSection>
     required bool enabled,
     required String reminderTime,
   }) async {
-    final client = ref.read(reminderNotificationClientProvider);
     final isLoggedToday = ref.read(streakProvider).isLoggedToday;
     final now = ref.read(clockProvider)();
-    await syncDailyReminderNotification(
-      client: client,
-      enabled: enabled,
-      reminderTime: reminderTime,
-      isLoggedToday: isLoggedToday,
-      now: now,
-    );
+    await ref
+        .read(reminderSyncCoordinatorProvider)
+        .sync(
+          enabled: enabled,
+          reminderTime: reminderTime,
+          isLoggedToday: isLoggedToday,
+          now: now,
+        );
   }
 
   Future<void> _toggleReminder(bool nextValue, String reminderTime) async {

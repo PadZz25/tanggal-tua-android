@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../domain/dates.dart';
 import '../domain/reminder.dart';
 import 'android_platform_service.dart';
 
@@ -13,6 +14,7 @@ const String dailyReminderChannelId = 'daily_reminder';
 const String dailyReminderChannelName = 'Pengingat Harian';
 const String dailyReminderChannelDescription =
     'Pengingat lokal harian untuk mencatat keuangan';
+const String dailyReminderSmallIcon = 'ic_stat_tanggal_tua';
 const String dailyReminderTitle = 'Tanggal Tua';
 const String dailyReminderBody =
     'Belum catat hari ini? Sisihkan 10 detik biar jatahmu tetap akurat.';
@@ -81,7 +83,7 @@ class FlutterLocalReminderClient implements ReminderNotificationClient {
     try {
       await _configureTimeZone();
       const settings = InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings(dailyReminderSmallIcon),
       );
       await _plugin.initialize(
         settings: settings,
@@ -89,6 +91,18 @@ class FlutterLocalReminderClient implements ReminderNotificationClient {
           onNotificationTap(response.payload);
         },
       );
+      await _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >()
+          ?.createNotificationChannel(
+            const AndroidNotificationChannel(
+              dailyReminderChannelId,
+              dailyReminderChannelName,
+              description: dailyReminderChannelDescription,
+              importance: Importance.defaultImportance,
+            ),
+          );
       _initialized = true;
     } on MissingPluginException {
       // Non-Android / widget test environment without platform channel.
@@ -179,7 +193,7 @@ class FlutterLocalReminderClient implements ReminderNotificationClient {
         importance: Importance.defaultImportance,
         priority: Priority.defaultPriority,
         category: AndroidNotificationCategory.reminder,
-        icon: '@mipmap/ic_launcher',
+        icon: dailyReminderSmallIcon,
       ),
     );
     for (final slot in slots) {
@@ -234,27 +248,78 @@ class NoopReminderNotificationClient implements ReminderNotificationClient {
   }) async {}
 }
 
+final Expando<Future<void>> _syncChains = Expando<Future<void>>(
+  'reminder_sync_chain',
+);
+
 Future<void> syncDailyReminderNotification({
   required ReminderNotificationClient client,
   required bool enabled,
   required String reminderTime,
   required bool isLoggedToday,
   required DateTime now,
-}) async {
-  await client.cancelAllDailyReminders();
-  if (!enabled) return;
+}) {
+  final previous = _syncChains[client] ?? Future<void>.value();
+  final run = previous.then((_) async {
+    await client.cancelAllDailyReminders();
+    if (!enabled) return;
 
-  final slots = computeDailyReminderSlots(
-    now: now,
-    reminderTime: reminderTime,
-    isLoggedToday: isLoggedToday,
-  );
-  if (slots.isEmpty) return;
+    final slots = computeDailyReminderSlots(
+      now: now,
+      reminderTime: reminderTime,
+      isLoggedToday: isLoggedToday,
+    );
+    if (slots.isEmpty) return;
 
-  await client.scheduleSlots(
-    slots: slots,
-    title: dailyReminderTitle,
-    body: dailyReminderBody,
-    payload: dailyReminderPayload,
-  );
+    await client.scheduleSlots(
+      slots: slots,
+      title: dailyReminderTitle,
+      body: dailyReminderBody,
+      payload: dailyReminderPayload,
+    );
+  });
+  _syncChains[client] = run.catchError((_) {});
+  return run;
+}
+
+/// Single-door coordinator preventing duplicate or concurrent reminder syncs
+/// across app-level observers and Settings interactions.
+class ReminderSyncCoordinator {
+  ReminderSyncCoordinator(this.client);
+
+  final ReminderNotificationClient client;
+  String? _lastSyncedKey;
+
+  void invalidate() {
+    _lastSyncedKey = null;
+  }
+
+  Future<void> sync({
+    required bool enabled,
+    required String reminderTime,
+    required bool isLoggedToday,
+    required DateTime now,
+    bool force = false,
+  }) async {
+    final key = '$enabled|$reminderTime|$isLoggedToday|${toDateString(now)}';
+    if (!force && _lastSyncedKey == key) {
+      await (_syncChains[client] ?? Future<void>.value());
+      return;
+    }
+    _lastSyncedKey = key;
+    try {
+      await syncDailyReminderNotification(
+        client: client,
+        enabled: enabled,
+        reminderTime: reminderTime,
+        isLoggedToday: isLoggedToday,
+        now: now,
+      );
+    } catch (_) {
+      if (_lastSyncedKey == key) {
+        _lastSyncedKey = null;
+      }
+      rethrow;
+    }
+  }
 }
