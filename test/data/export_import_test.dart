@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:tanggaltua/data/database.dart';
 import 'package:tanggaltua/data/export_import.dart';
 import 'package:tanggaltua/data/repositories.dart';
@@ -9,6 +12,7 @@ import 'package:tanggaltua/data/seed.dart';
 import 'package:tanggaltua/domain/allowance.dart';
 import 'package:tanggaltua/domain/dates.dart';
 import 'package:tanggaltua/domain/models.dart';
+import 'package:tanggaltua/services/backup_export_service.dart';
 
 void main() {
   late AppDatabase db;
@@ -337,5 +341,45 @@ void main() {
     expect(csv, contains("'=SUM(A1),ya"));
     expect(csv, contains('Eks tabungan,tidak'));
     expect(csv, contains('"Teh, ""manis""",tidak'));
+  });
+
+  test('exportAndShareJsonBackup updates lastExportAt and clears snooze only on success', () async {
+    final tempDir = await Directory.systemTemp.createTemp('tt_export_test_');
+    addTearDown(() async {
+      if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+    });
+
+    await repo.updateSettings(
+      const SettingsEntriesCompanion(
+        lastExportAt: Value('2026-11-01T00:00:00Z'),
+        backupSnoozeUntil: Value('2027-01-05'),
+      ),
+    );
+
+    final dismissedOutcome = await exportAndShareJsonBackup(
+      db: db,
+      repo: repo,
+      today: '2026-12-31',
+      nowIso: '2026-12-31T10:00:00Z',
+      tempDir: tempDir,
+      shareFiles: (_) async => const ShareResult('', ShareResultStatus.dismissed),
+    );
+    expect(dismissedOutcome, BackupExportOutcome.dismissed);
+    final afterDismiss = await repo.getSettings();
+    expect(afterDismiss.lastExportAt, '2026-11-01T00:00:00Z');
+    expect(afterDismiss.backupSnoozeUntil, '2027-01-05');
+
+    final successOutcome = await exportAndShareJsonBackup(
+      db: db,
+      repo: repo,
+      today: '2026-12-31',
+      nowIso: '2026-12-31T10:05:00Z',
+      tempDir: tempDir,
+      shareFiles: (_) async => const ShareResult('ok', ShareResultStatus.success),
+    );
+    expect(successOutcome, BackupExportOutcome.shared);
+    final afterSuccess = await repo.getSettings();
+    expect(afterSuccess.lastExportAt, '2026-12-31T10:05:00Z');
+    expect(afterSuccess.backupSnoozeUntil, isNull);
   });
 }

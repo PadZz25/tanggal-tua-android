@@ -24,13 +24,19 @@ Future<String> _encodeJsonInIsolate(Map<String, dynamic> payload) =>
 Future<Object?> _decodeJsonInIsolate(String rawJson) =>
     Isolate.run(() => jsonDecode(rawJson));
 
-Future<String> exportToJson(AppDatabase db, {String? nowIso}) async {
+Future<String> exportToJson(
+  AppDatabase db, {
+  String? nowIso,
+  bool updateLastExport = true,
+}) async {
   await ensureSeeded(db);
   final repo = TanggalTuaRepository(db);
   final exportedAt = nowIso ?? DateTime.now().toIso8601String();
-  final settings = await repo.updateSettings(
-    SettingsEntriesCompanion(lastExportAt: Value(exportedAt)),
-  );
+  final settings = updateLastExport
+      ? await repo.updateSettings(
+          SettingsEntriesCompanion(lastExportAt: Value(exportedAt)),
+        )
+      : await repo.getSettings();
 
   final categories = await repo.getAllCategories();
   final templates = await repo.getAllTemplates();
@@ -55,7 +61,7 @@ Future<String> exportToJson(AppDatabase db, {String? nowIso}) async {
       'paydayWeekday': settings.paydayWeekday,
       'tanggalTuaThreshold': settings.tanggalTuaThreshold,
       'theme': settings.theme.name,
-      'lastExportAt': settings.lastExportAt,
+      'lastExportAt': exportedAt,
       'reminderEnabled': settings.reminderEnabled,
       'reminderTime': settings.reminderTime,
       'lastCelebratedStreak': settings.lastCelebratedStreak,
