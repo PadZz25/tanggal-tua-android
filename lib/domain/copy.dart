@@ -152,5 +152,5 @@ abstract final class UiStrings {
   static const setNextPaydayCta = 'Atur kiriman berikutnya';
   static const recordIncomeCta = 'Catat pemasukan';
   static const savingsLockedMessage = 'Atur lewat halaman Target';
-  static const versionLabel = 'Versi 0.7.0+10';
+  static const versionLabel = 'Versi 0.8.0+11';
 }

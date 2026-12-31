@@ -4,6 +4,24 @@ All notable changes to Tanggal Tua Android are documented in this file.
 
 The format follows Keep a Changelog, and this project uses Semantic Versioning (`versionName+versionCode`).
 
+## [0.8.0] - 2026-12-31
+
+Rilis paritas akhir (`PA-11`, `PA-12`, layar pemulihan DB, dan perbaikan `lastExportAt`): pengingat harian lokal Android tanpa izin exact alarm (`flutter_local_notifications` mode inexact dengan penjadwalan slot mingguan agar lewati hari ini saat sudah mencatat dan tetap berjalan tanpa membuka app), prioritas banner tunggal di Beranda (`payday > reminder > budget > backup`), banner cadangan 30 hari, shortcut launcher statis (`Catat` dan `Ringkasan`), layar `LoadFailureScreen` dengan cadangan darurat `.sqlite` aman WAL (`VACUUM INTO`), serta perbaikan `lastExportAt` agar hanya diperbarui saat ekspor benar-benar berhasil.
+
+### Added
+- Logika domain murni `lib/domain/banners.dart` (`resolveActiveHomeBanner`, `shouldShowBackupReminder`, `shouldShowReminderBanner`) dan `lib/domain/reminder.dart` (`parseTimeParts`, `durationUntilReminderTime`, `ReminderScheduleSlot`, `allDailyReminderNotificationIds`, `computeDailyReminderSlots` dengan 7 slot mingguan atau 6 slot mingguan ditambah 4 cadangan sekali jalan saat melewati hari ini).
+- Layanan notifikasi lokal Android `lib/services/reminder_notification_service.dart` (`daily_reminder` channel ID stabil dan payload JSON terstruktur `{"action":"quick_add","source":"daily_reminder"}` agar mudah diperluas untuk balas langsung nanti), bridge platform `lib/services/android_platform_service.dart`, serta konfigurasi manifest tanpa `SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM` (`POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, receiver boot/alarm, `coreLibraryDesugaring`, `compileSdk 37`).
+- Shortcut launcher statis Android (`android/app/src/main/res/xml/shortcuts.xml`): `Catat` (membuka Beranda dan memfokuskan `QuickAddBar`) dan `Ringkasan` (membuka tab Ringkasan), ditangani baik cold launch maupun warm intent.
+- Bagian `Pengingat` di `Pengaturan` (`Switch` aktif/mati yang baru meminta izin `POST_NOTIFICATIONS` saat diaktifkan, pemilih jam 24 jam, peringatan inline plus tombol `Buka pengaturan` bila izin ditolak).
+- Banner pengingat harian dan banner cadangan 30 hari di Beranda dengan aturan satu banner aktif dalam satu waktu (`payday > reminder > budget > backup`).
+- Layar pemulihan `LoadFailureScreen` (`lib/features/recovery/load_failure_screen.dart`) dan helper `lib/data/emergency_backup.dart` yang menggabungkan data `-wal` melalui `VACUUM INTO` ke berkas `.sqlite` mandiri (dengan fallback `wal_checkpoint(TRUNCATE)`).
+- Unit dan widget test baru: `test/domain/banners_test.dart`, `test/domain/reminder_test.dart`, `test/data/emergency_backup_test.dart`, `test/services/reminder_notification_service_test.dart`, `test/widgets/home_banners_test.dart`, `test/widgets/reminder_settings_test.dart`, `test/widgets/shortcuts_and_recovery_test.dart`, serta tambahan pengujian `lastExportAt` di `test/data/export_import_test.dart`.
+
+### Changed
+- `exportAndShareJsonBackup` (`lib/services/backup_export_service.dart`) kini hanya memperbarui `lastExportAt` dan menghapus `backupSnoozeUntil` saat sheet bagikan mengembalikan `ShareResultStatus.success`, bukan saat dibatalkan.
+- Inisialisasi integrasi platform Android (shortcut, notifikasi, preferensi tanggal tutup banner) dijalankan non-blocking setelah `bootstrap` selesai agar startup tetap cepat dan test widget di host non-Android tidak terhambat.
+- Menambahkan dependency `flutter_local_notifications: ^23.2.0`, `timezone: ^0.11.2`, dan mempromosikan `sqlite3: ^3.9.5` sebagai dependency langsung untuk cadangan darurat WAL-safe.
+
 ## [0.7.0] - 2026-12-30
 
 Penambahan fitur Target Tabungan (`PA-08`, `PA-09`, dan penyelarasan `PA-10`): halaman daftar `Target tabungan` (batas 3 target aktif + bagian `Selesai` + toggle arsip), halaman `Detail Target` dengan 2 tombol utama (`Sisihkan`, `Tarik`) dan menu titik tiga untuk aksi sekunder, info status dan saran setoran ringkas yang dapat diperluas, baris target aktif di `Beranda`, kartu `Target tabungan` di `Ringkasan`, serta toast `"Atur lewat halaman Target"` dengan tombol `"Buka"`. Tidak ada perubahan skema database (`schemaVersion: 2`), format cadangan JSON/CSV (`schemaVersion: 2`), maupun package eksternal.
