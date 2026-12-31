@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_quick_add"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_catat_short"
+        android:shortcutLongLabel="@string/shortcut_catat_long">
+        <intent
+            android:action="com.padzz25.tanggaltua.ACTION_QUICK_ADD"
+            android:targetPackage="com.padzz25.tanggaltua"
+            android:targetClass="com.padzz25.tanggaltua.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_summary"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_summary"
+        android:shortcutShortLabel="@string/shortcut_ringkasan_short"
+        android:shortcutLongLabel="@string/shortcut_ringkasan_long">
+        <intent
+            android:action="com.padzz25.tanggaltua.ACTION_SUMMARY"
+            android:targetPackage="com.padzz25.tanggaltua"
+            android:targetClass="com.padzz25.tanggaltua.MainActivity" />
+    </shortcut>
+</shortcuts>

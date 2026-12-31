@@ -13,10 +13,11 @@ val localProperties = Properties().apply {
 
 android {
     namespace = "com.padzz25.tanggaltua"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = localProperties.getProperty("android.ndkVersion") ?: flutter.ndkVersion
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -68,4 +69,8 @@ if (!isSplitPerAbi && !targetPlatformProp.isNullOrBlank()) {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

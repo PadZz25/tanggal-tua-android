@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_catat_short">Catat</string>
+    <string name="shortcut_catat_long">Catat pengeluaran</string>
+    <string name="shortcut_ringkasan_short">Ringkasan</string>
+    <string name="shortcut_ringkasan_long">Ringkasan</string>
+</resources>
