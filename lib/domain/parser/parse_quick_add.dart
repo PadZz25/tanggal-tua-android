@@ -2,6 +2,7 @@ import '../copy.dart';
 import '../dates.dart';
 import '../models.dart';
 import '../money.dart';
+import 'keyword_overrides.dart';
 import 'keywords.dart';
 
 class _AmountCandidate {
@@ -18,14 +19,23 @@ class _AmountCandidate {
   final bool hasPlusPrefix;
 }
 
-String normalizeForMatching(String text) {
-  return text
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^\p{L}\p{N}\s.,]+', unicode: true), ' ')
-      .replaceAll(RegExp(r'(?<!\d)[.,]|[.,](?!\d)'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
+class QuickAddDraft {
+  const QuickAddDraft({
+    required this.note,
+    required this.amount,
+    required this.type,
+    required this.categoryId,
+    required this.date,
+  });
+
+  final String note;
+  final int? amount;
+  final TransactionType type;
+  final String? categoryId;
+  final String date;
 }
+
+String normalizeForMatching(String text) => normalizeMatchingText(text);
 
 bool _hasWholePhrase(String normalizedHaystack, String phraseLower) {
   final pattern = RegExp(
@@ -142,33 +152,28 @@ TransactionType detectTransactionType(
   String textWithoutAmount,
   bool hasPlusPrefix,
 ) {
-  // 1. Leading "+" forces income.
   if (hasPlusPrefix) return TransactionType.income;
 
   final normalized = normalizeForMatching(textWithoutAmount);
   if (normalized.isEmpty) return TransactionType.expense;
 
-  // 2. Explicit expense markers or direction "ke <person>" override income words.
   if (expenseMarkers.any((m) => _hasWholePhrase(normalized, m)) ||
       _directionToPersonRegex.hasMatch(normalized)) {
     return TransactionType.expense;
   }
 
-  // 3. Strong income keywords.
   if (strongIncomeKeywords.any((kw) => _hasWholePhrase(normalized, kw))) {
     return TransactionType.income;
   }
 
-  // 4. Weak income keywords.
   if (weakIncomeKeywords.any((kw) => _hasWholePhrase(normalized, kw))) {
     return TransactionType.income;
   }
 
-  // 5. Default to expense.
   return TransactionType.expense;
 }
 
-String _matchCategory(
+String matchCategoryForType(
   String rawText,
   TransactionType type,
   List<CategoryRecord> categories,
@@ -222,6 +227,7 @@ ParseResult parseQuickAdd(
   required String today,
   required List<CategoryRecord> categories,
   String? openingDate,
+  List<KeywordOverrideRecord> overrides = const [],
 }) {
   final trimmed = input.trim();
   if (trimmed.isEmpty) {
@@ -287,21 +293,52 @@ ParseResult parseQuickAdd(
     remainingText = remainingText.substring(1).trim();
   }
 
-  final txType = detectTransactionType(
-    remainingText,
-    candidate.hasPlusPrefix || hasStandalonePlus,
-  );
+  final validExpenseIds = {
+    for (final c in categories)
+      if (c.kind == CategoryKind.expense && !c.isSystem) c.id,
+  };
+  final validIncomeIds = {
+    for (final c in categories)
+      if (c.kind == CategoryKind.income && !c.isSystem) c.id,
+  };
+  final explicitPlus = candidate.hasPlusPrefix || hasStandalonePlus;
+  final matchedOverride = overrides.isEmpty
+      ? null
+      : matchKeywordOverride(
+          remainingText,
+          overrides,
+          validExpenseCategoryIds: validExpenseIds,
+          validIncomeCategoryIds: validIncomeIds,
+        );
 
+  final TransactionType txType;
+  final String categoryId;
+  if (explicitPlus) {
+    txType = TransactionType.income;
+    categoryId = matchedOverride?.type == TransactionType.income
+        ? matchedOverride!.categoryId
+        : matchCategoryForType(remainingText, txType, categories);
+  } else if (matchedOverride != null) {
+    txType = matchedOverride.type;
+    categoryId = matchedOverride.categoryId;
+  } else {
+    txType = detectTransactionType(remainingText, false);
+    categoryId = matchCategoryForType(remainingText, txType, categories);
+  }
+
+  final hasUserNote = remainingText.isNotEmpty;
   final defaultNote = txType == TransactionType.income
       ? 'Pemasukan'
       : 'Pengeluaran';
-  final cleanedNote = remainingText.isNotEmpty
+  final cleanedNote = hasUserNote
       ? _capitalizeFirst(remainingText)
       : defaultNote;
   final note = cleanedNote.length > 80
       ? cleanedNote.substring(0, 80)
       : cleanedNote;
-  final categoryId = _matchCategory(remainingText, txType, categories);
+  final phraseCandidate = hasUserNote
+      ? extractOverridePhrase(remainingText)
+      : '';
 
   return ParseSuccess(
     type: txType,
@@ -309,5 +346,78 @@ ParseResult parseQuickAdd(
     note: note,
     categoryId: categoryId,
     date: targetDate,
+    phraseCandidate: phraseCandidate,
+    hasUserNote: hasUserNote,
+  );
+}
+
+QuickAddDraft extractQuickAddDraft(
+  String input, {
+  required String today,
+  required List<CategoryRecord> categories,
+  List<KeywordOverrideRecord> overrides = const [],
+  String? openingDate,
+  TransactionType? manualType,
+  String? manualCategoryId,
+}) {
+  final parsed = parseQuickAdd(
+    input,
+    today: today,
+    categories: categories,
+    openingDate: openingDate,
+    overrides: overrides,
+  );
+
+  if (parsed is ParseSuccess) {
+    final effectiveType = manualType ?? parsed.type;
+    final targetKind = effectiveType == TransactionType.income
+        ? CategoryKind.income
+        : CategoryKind.expense;
+    final isManualCatValid = manualCategoryId != null &&
+        categories.any(
+          (c) =>
+              c.id == manualCategoryId &&
+              c.kind == targetKind &&
+              !c.isSystem,
+        );
+    final effectiveCategoryId = isManualCatValid
+        ? manualCategoryId
+        : (effectiveType != parsed.type
+              ? matchCategoryForType(
+                  parsed.hasUserNote ? parsed.note : '',
+                  effectiveType,
+                  categories,
+                )
+              : parsed.categoryId);
+
+    return QuickAddDraft(
+      note: parsed.hasUserNote ? parsed.note : '',
+      amount: parsed.amount,
+      type: effectiveType,
+      categoryId: effectiveCategoryId,
+      date: parsed.date,
+    );
+  }
+
+  final trimmed = input.trim();
+  final note = trimmed.length > 80 ? trimmed.substring(0, 80) : trimmed;
+  final effectiveType = manualType ?? TransactionType.expense;
+  final targetKind = effectiveType == TransactionType.income
+      ? CategoryKind.income
+      : CategoryKind.expense;
+  final isManualCatValid = manualCategoryId != null &&
+      categories.any(
+        (c) =>
+            c.id == manualCategoryId &&
+            c.kind == targetKind &&
+            !c.isSystem,
+      );
+
+  return QuickAddDraft(
+    note: note,
+    amount: null,
+    type: effectiveType,
+    categoryId: isManualCatValid ? manualCategoryId : null,
+    date: today,
   );
 }

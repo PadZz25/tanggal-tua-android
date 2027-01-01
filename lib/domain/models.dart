@@ -543,6 +543,46 @@ class HomeStateResult {
   );
 }
 
+class KeywordOverrideRecord {
+  const KeywordOverrideRecord({
+    required this.phrase,
+    required this.type,
+    required this.categoryId,
+    required this.updatedAt,
+  });
+
+  final String phrase;
+  final TransactionType type;
+  final String categoryId;
+  final String updatedAt;
+
+  KeywordOverrideRecord copyWith({
+    String? phrase,
+    TransactionType? type,
+    String? categoryId,
+    String? updatedAt,
+  }) {
+    return KeywordOverrideRecord(
+      phrase: phrase ?? this.phrase,
+      type: type ?? this.type,
+      categoryId: categoryId ?? this.categoryId,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is KeywordOverrideRecord &&
+          phrase == other.phrase &&
+          type == other.type &&
+          categoryId == other.categoryId &&
+          updatedAt == other.updatedAt;
+
+  @override
+  int get hashCode => Object.hash(phrase, type, categoryId, updatedAt);
+}
+
 sealed class ParseResult {
   const ParseResult();
 }
@@ -554,6 +594,8 @@ final class ParseSuccess extends ParseResult {
     required this.note,
     required this.categoryId,
     required this.date,
+    this.phraseCandidate = '',
+    this.hasUserNote = false,
   });
 
   final TransactionType type;
@@ -561,6 +603,8 @@ final class ParseSuccess extends ParseResult {
   final String note;
   final String categoryId;
   final String date;
+  final String phraseCandidate;
+  final bool hasUserNote;
 }
 
 final class ParseFailure extends ParseResult {
