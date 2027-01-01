@@ -223,7 +223,7 @@ void main() {
       );
 
       // 3. New TransactionSheet -> crosses 80% on Makan (45k / 50k)
-      await tester.tap(find.byTooltip('Tambah transaksi lengkap'));
+      await tester.tap(find.byTooltip('Buka form lengkap'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find

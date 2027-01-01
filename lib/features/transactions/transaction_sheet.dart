@@ -15,13 +15,16 @@ import '../../widgets/segmented_control.dart';
 import '../goals/goal_detail_screen.dart';
 import 'post_save_effects.dart';
 
-Future<void> showTransactionSheet(
+Future<bool?> showTransactionSheet(
   BuildContext context, {
   TransactionRecord? existing,
   TransactionType initialType = TransactionType.expense,
+  int? initialAmount,
+  String? initialCategoryId,
+  String? initialNote,
   String? defaultDate,
 }) {
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -33,6 +36,9 @@ Future<void> showTransactionSheet(
     builder: (ctx) => TransactionSheet(
       existing: existing,
       initialType: initialType,
+      initialAmount: initialAmount,
+      initialCategoryId: initialCategoryId,
+      initialNote: initialNote,
       defaultDate: defaultDate,
     ),
   );
@@ -43,11 +49,17 @@ class TransactionSheet extends ConsumerStatefulWidget {
     super.key,
     this.existing,
     this.initialType = TransactionType.expense,
+    this.initialAmount,
+    this.initialCategoryId,
+    this.initialNote,
     this.defaultDate,
   });
 
   final TransactionRecord? existing;
   final TransactionType initialType;
+  final int? initialAmount;
+  final String? initialCategoryId;
+  final String? initialNote;
   final String? defaultDate;
 
   @override
@@ -71,12 +83,16 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
         ? existing.type
         : widget.initialType;
     _amountController = TextEditingController(
-      text: existing != null ? existing.amount.abs().toString() : '',
+      text: existing != null
+          ? existing.amount.abs().toString()
+          : (widget.initialAmount?.toString() ?? ''),
     );
-    _noteController = TextEditingController(text: existing?.note ?? '');
+    _noteController = TextEditingController(
+      text: existing?.note ?? widget.initialNote ?? '',
+    );
     _selectedDate =
         existing?.date ?? widget.defaultDate ?? ref.read(todayProvider);
-    _selectedCategoryId = existing?.categoryId;
+    _selectedCategoryId = existing?.categoryId ?? widget.initialCategoryId;
   }
 
   @override
@@ -182,7 +198,7 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
         }
         HapticFeedback.lightImpact();
         if (mounted) {
-          Navigator.of(context).pop();
+          Navigator.of(context).pop(true);
           toastNotifier.show(message: 'Diperbarui · $note');
           return;
         }
@@ -215,7 +231,7 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
           source: TransactionSource.form,
         );
         if (mounted) {
-          Navigator.of(context).pop();
+          Navigator.of(context).pop(true);
         }
         await runNewTransactionEffects(
           repo: repo,
@@ -257,7 +273,7 @@ class _TransactionSheetState extends ConsumerState<TransactionSheet> {
     final toastNotifier = ref.read(toastProvider.notifier);
     await repo.deleteTransaction(existing.id);
     if (mounted) {
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(true);
       toastNotifier.show(
         message: 'Dihapus · ${existing.note}',
         onUndo: () => repo.restoreTransaction(existing),

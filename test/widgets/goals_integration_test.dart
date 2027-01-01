@@ -86,16 +86,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Primary goal card sits below Today transactions on Beranda.
-      final goalCardFinder = find.byKey(const ValueKey('home_primary_goal_card'));
-      await tester.scrollUntilVisible(
-        goalCardFinder,
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Target · Ganti SSD'), findsOneWidget);
-      expect(find.text('20%'), findsOneWidget);
+      // Primary goal card was moved to Ringkasan only (no longer on Beranda).
+      expect(find.byKey(const ValueKey('home_primary_goal_card')), findsNothing);
 
       // Tapping locked savings row shows concise PA-10 toast with Buka action.
       await tester.scrollUntilVisible(

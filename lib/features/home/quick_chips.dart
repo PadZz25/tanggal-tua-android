@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../domain/copy.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
 import '../../theme/app_theme.dart';
@@ -23,31 +22,47 @@ class QuickChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Text(
-          UiStrings.quickSectionLabel,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: colors.muted,
+        Expanded(
+          child: Stack(
+            children: [
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(left: 20, right: 12),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < topTemplates.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      _QuickTemplateChip(
+                        template: topTemplates[i],
+                        onTap: () => onTapTemplate(topTemplates[i]),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Positioned(
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: 16,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [colors.bg.withValues(alpha: 0), colors.bg],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            ...topTemplates.map(
-              (tpl) => _QuickTemplateChip(
-                template: tpl,
-                onTap: () => onTapTemplate(tpl),
-              ),
-            ),
-            _AddTemplateButton(onTap: onAddTemplate),
-          ],
+        Padding(
+          padding: const EdgeInsets.only(left: 2, right: 20),
+          child: _AddTemplateButton(onTap: onAddTemplate),
         ),
       ],
     );
@@ -78,23 +93,23 @@ class _QuickTemplateChip extends StatelessWidget {
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 11),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 template.label,
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                   color: colors.ink,
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Text(
                 formatShort(template.amount),
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                   color: colors.muted,
                   fontFeatures: const [FontFeature.tabularFigures()],

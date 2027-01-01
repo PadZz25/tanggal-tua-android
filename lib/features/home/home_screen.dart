@@ -13,7 +13,6 @@ import '../../domain/savings.dart';
 import '../../services/backup_export_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/category_icon.dart';
-import '../../widgets/mascot.dart';
 import '../budgets/budgets_screen.dart';
 import '../goals/goal_detail_screen.dart';
 import '../settings/settings_screen.dart';
@@ -21,7 +20,6 @@ import '../transactions/post_save_effects.dart';
 import '../transactions/transaction_sheet.dart';
 import 'hero_card.dart';
 import 'quick_add_bar.dart';
-import 'quick_chips.dart';
 import 'streak_sheet.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -50,11 +48,8 @@ class HomeScreen extends ConsumerWidget {
                 SizedBox(height: 8),
                 _HeroSection(),
                 _HomeBannerSection(),
-                SizedBox(height: 12),
-                _QuickChipsSection(),
-                SizedBox(height: 12),
+                SizedBox(height: 16),
                 _TodayTransactionsSection(),
-                _HomePrimaryGoalSection(),
               ],
             ),
           ),
@@ -530,193 +525,6 @@ class _HomeBannerSection extends ConsumerWidget {
   }
 }
 
-class _QuickChipsSection extends ConsumerWidget {
-  const _QuickChipsSection();
-
-  Future<void> _tapTemplate(
-    BuildContext context,
-    WidgetRef ref,
-    TemplateRecord tpl,
-  ) async {
-    final currentToday = ref.read(todayProvider);
-    final toastNotifier = ref.read(toastProvider.notifier);
-    final mascotReaction = ref.read(mascotReactionTickProvider.notifier);
-    final mascotCelebration = ref.read(mascotCelebrationProvider.notifier);
-    final repo = ref.read(repositoryProvider);
-    final lastCelebratedStreak =
-        ref.read(settingsProvider).value?.lastCelebratedStreak ?? 0;
-    final loggedTxDatesBefore =
-        ref.read(loggedTransactionDatesProvider).value ??
-        await repo.getLoggedTransactionDates();
-    final dayMarksBefore =
-        ref.read(dayMarksProvider).value ?? await repo.getAllDayMarks();
-    final budgetSnapshot = await captureBudgetSnapshotBeforeSave(
-      repo: repo,
-      today: currentToday,
-      cachedBudgets: ref.read(budgetsProvider).value,
-      cachedGoalIds: safeLoadedGoalIds(ref.read(goalIdsProvider)),
-    );
-    final categoryNames = {
-      for (final e in ref.read(categoryMapProvider).entries)
-        e.key: e.value.name,
-    };
-
-    final result = await repo.applyTemplateQuickTap(
-      templateId: tpl.id,
-      date: currentToday,
-    );
-    await runNewTransactionEffects(
-      repo: repo,
-      toastNotifier: toastNotifier,
-      mascotReaction: mascotReaction,
-      mascotCelebration: mascotCelebration,
-      createdTx: result.transaction,
-      loggedTxDatesBefore: loggedTxDatesBefore,
-      dayMarksBefore: dayMarksBefore,
-      lastCelebratedStreak: lastCelebratedStreak,
-      today: currentToday,
-      baseMessage: 'Tersimpan · ${tpl.label} ${formatShort(-tpl.amount)}',
-      undoTx: () => repo.revertTemplateQuickTap(
-        templateId: tpl.id,
-        transactionId: result.transaction.id,
-        previousUsageCount: result.previousUsageCount,
-      ),
-      budgets: budgetSnapshot.budgets,
-      budgetExpensesBefore: budgetSnapshot.expensesBefore,
-      categoryNames: categoryNames,
-      existingGoalIds: budgetSnapshot.existingGoalIds,
-    );
-  }
-
-  Future<void> _openAddTemplateSheet(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    final expenseCats = ref.read(
-      selectableCategoriesProvider(CategoryKind.expense),
-    );
-    final labelCtrl = TextEditingController();
-    final amountCtrl = TextEditingController();
-    var selectedCatId = expenseCats.isNotEmpty
-        ? expenseCats.first.id
-        : 'cat-jajan';
-    String? error;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      sheetAnimationStyle: sheetAnimationStyleFor(context),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final colors = ctx.appColors;
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 4,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Tambah template catat cepat',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: colors.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: labelCtrl,
-                    maxLength: 40,
-                    decoration: const InputDecoration(
-                      labelText: 'Nama',
-                      hintText: 'Contoh: Es teh',
-                      counterText: '',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: amountCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Nominal',
-                      hintText: 'Contoh: 5rb',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: expenseCats
-                        .map(
-                          (cat) => CategoryChip(
-                            label: cat.name,
-                            selected: cat.id == selectedCatId,
-                            onTap: () =>
-                                setModalState(() => selectedCatId = cat.id),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                  if (error != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      error!,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: colors.warmInk,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () async {
-                      final label = labelCtrl.text.trim();
-                      final amount = parseNominalInput(amountCtrl.text);
-                      if (label.isEmpty ||
-                          amount == null ||
-                          !isValidAmount(amount)) {
-                        setModalState(
-                          () => error = 'Isi nama dan nominal yang valid.',
-                        );
-                        return;
-                      }
-                      await ref.read(repositoryProvider).addTemplate(
-                            label: label,
-                            amount: amount,
-                            categoryId: selectedCatId,
-                          );
-                      if (ctx.mounted) Navigator.of(ctx).pop();
-                    },
-                    child: const Text('Simpan template'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final topTemplates = ref.watch(topTemplatesProvider);
-    return QuickChips(
-      topTemplates: topTemplates,
-      onTapTemplate: (tpl) => _tapTemplate(context, ref, tpl),
-      onAddTemplate: () => _openAddTemplateSheet(context, ref),
-    );
-  }
-}
-
 class _TodayTransactionsSection extends ConsumerWidget {
   const _TodayTransactionsSection();
 
@@ -776,22 +584,15 @@ class _TodayTransactionsSection extends ConsumerWidget {
             border: Border.all(color: colors.border),
           ),
           child: todayTxs.isEmpty
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const RecehMascot(mood: MascotMood.smile, size: 40),
-                    const SizedBox(height: 8),
-                    Text(
-                      UiStrings.emptyToday,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: colors.muted,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
+              ? Text(
+                  UiStrings.emptyToday,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colors.muted,
+                    height: 1.35,
+                  ),
                 )
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -950,153 +751,6 @@ class _TodayTransactionRow extends ConsumerWidget {
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HomePrimaryGoalSection extends ConsumerWidget {
-  const _HomePrimaryGoalSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final primary = ref.watch(primaryActiveGoalProvider);
-    if (primary == null) return const SizedBox.shrink();
-
-    final colors = context.appColors;
-    final goal = primary.goal;
-    final metrics = primary.metrics;
-    final fillFactor = (metrics.percent / 100).clamp(0.0, 1.0);
-    final radius = BorderRadius.circular(24);
-    final progressLabel =
-        '${formatShort(metrics.saved, withPrefix: true)} / ${formatShort(goal.targetAmount, withPrefix: true)}';
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Semantics(
-        container: true,
-        button: true,
-        label:
-            'Target ${goal.name}, ${metrics.percent} persen, $progressLabel. Ketuk untuk buka detail',
-        child: Material(
-          key: const ValueKey('home_primary_goal_card'),
-          color: colors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: BorderSide(color: colors.border),
-          ),
-          child: InkWell(
-            borderRadius: radius,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => GoalDetailScreen(goalId: goal.id),
-              ),
-            ),
-            child: ExcludeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: colors.primaryTint,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.flag_outlined,
-                            size: 17,
-                            color: colors.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Target · ${goal.name}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: colors.ink,
-                                ),
-                              ),
-                              Text(
-                                '$progressLabel · ${formatShortDate(goal.deadline)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.muted,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.primaryTint,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '${metrics.percent}%',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              color: colors.primary,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: SizedBox(
-                        height: 8,
-                        child: ColoredBox(
-                          color: colors.borderSoft,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: fillFactor,
-                              heightFactor: 1,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: colors.primary,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           ),
         ),
       ),

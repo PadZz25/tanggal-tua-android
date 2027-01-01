@@ -60,8 +60,10 @@ void main() {
       ).first;
       expect(
         find.descendant(of: emptyCard, matching: find.byType(RecehMascot)),
-        findsOneWidget,
+        findsNothing,
       );
+      // Only 1 Receh mascot exists on the entire Beranda (inside HeroCard).
+      expect(find.byType(RecehMascot), findsOneWidget);
       expect(
         find.descendant(of: emptyCard, matching: find.text('Hari ini')),
         findsNothing,
