@@ -220,7 +220,7 @@ class _HeroSection extends ConsumerWidget {
       onEditPayday: () {
         FocusManager.instance.primaryFocus?.unfocus();
         Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+          MaterialPageRoute<void>(builder: (_) => const PaydaySettingsPage()),
         );
       },
     );
