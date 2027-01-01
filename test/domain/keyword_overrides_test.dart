@@ -192,5 +192,157 @@ void main() {
       expect(partialDraft.type, TransactionType.expense);
       expect(partialDraft.categoryId, 'cat-jajan');
     });
+
+    test('4-tier relaxed matching: exact > built-in > relaxed subset > Lainnya', () {
+      const overrides = [
+        KeywordOverrideRecord(
+          phrase: 'matcha mall',
+          type: TransactionType.expense,
+          categoryId: 'cat-makan',
+          updatedAt: '2026-11-18T10:00:00Z',
+        ),
+        KeywordOverrideRecord(
+          phrase: 'kopi mall',
+          type: TransactionType.expense,
+          categoryId: 'cat-makan',
+          updatedAt: '2026-11-19T10:00:00Z',
+        ),
+        KeywordOverrideRecord(
+          phrase: 'kopi',
+          type: TransactionType.expense,
+          categoryId: 'cat-belanja',
+          updatedAt: '2026-11-17T10:00:00Z',
+        ),
+      ];
+
+      // Tier 3 matches when every meaningful input word is in stored phrase.
+      final beliMatcha = parseQuickAdd(
+        'beli matcha 20rb',
+        today: _today,
+        categories: allDefaultCategories,
+        overrides: overrides,
+      ) as ParseSuccess;
+      expect(beliMatcha.type, TransactionType.expense);
+      expect(beliMatcha.categoryId, 'cat-makan');
+
+      // "parkir mall" contains "parkir" (Tier 2 Transport) and does not match "matcha mall".
+      final parkirMall = parseQuickAdd(
+        'parkir mall 5rb',
+        today: _today,
+        categories: allDefaultCategories,
+        overrides: overrides,
+      ) as ParseSuccess;
+      expect(parkirMall.categoryId, 'cat-transport');
+
+      // Extra meaningful word ("stiker") not in "matcha mall" falls to Tier 4 Lainnya.
+      final stikerMall = parseQuickAdd(
+        'stiker mall 10rb',
+        today: _today,
+        categories: allDefaultCategories,
+        overrides: overrides,
+      ) as ParseSuccess;
+      expect(stikerMall.categoryId, 'cat-lainnya-expense');
+
+      // Tier 2 beats Tier 3 (without exact "kopi" override).
+      final kopiTier2 = parseQuickAdd(
+        'kopi 15rb',
+        today: _today,
+        categories: allDefaultCategories,
+        overrides: [overrides[1]],
+      ) as ParseSuccess;
+      expect(kopiTier2.categoryId, 'cat-jajan');
+
+      // Tier 1 still beats Tier 2.
+      final kopiTier1 = parseQuickAdd(
+        'kopi 15rb',
+        today: _today,
+        categories: allDefaultCategories,
+        overrides: overrides,
+      ) as ParseSuccess;
+      expect(kopiTier1.categoryId, 'cat-belanja');
+
+      // Whole-word safety in Tier 3: "mat" must NOT match "matcha mall".
+      final mat = parseQuickAdd(
+        'mat 10rb',
+        today: _today,
+        categories: allDefaultCategories,
+        overrides: overrides,
+      ) as ParseSuccess;
+      expect(mat.categoryId, 'cat-lainnya-expense');
+    });
+
+    test('multiple Tier 3 matches break ties by newest updatedAt', () {
+      const overrides = [
+        KeywordOverrideRecord(
+          phrase: 'matcha mall',
+          type: TransactionType.expense,
+          categoryId: 'cat-makan',
+          updatedAt: '2026-11-18T10:00:00Z',
+        ),
+        KeywordOverrideRecord(
+          phrase: 'matcha kampus',
+          type: TransactionType.expense,
+          categoryId: 'cat-belanja',
+          updatedAt: '2026-11-20T10:00:00Z',
+        ),
+      ];
+      final res = parseQuickAdd(
+        'beli matcha 20rb',
+        today: _today,
+        categories: allDefaultCategories,
+        overrides: overrides,
+      ) as ParseSuccess;
+      expect(res.categoryId, 'cat-belanja');
+    });
+
+    test('explicit plus and built-in income are not hijacked by expense Tier 3 overrides', () {
+      const overrides = [
+        KeywordOverrideRecord(
+          phrase: 'cashback promo',
+          type: TransactionType.expense,
+          categoryId: 'cat-belanja',
+          updatedAt: '2026-11-18T10:00:00Z',
+        ),
+        KeywordOverrideRecord(
+          phrase: 'hadiah ulang tahun',
+          type: TransactionType.income,
+          categoryId: 'cat-beasiswa',
+          updatedAt: '2026-11-18T10:00:00Z',
+        ),
+        KeywordOverrideRecord(
+          phrase: 'matcha mall',
+          type: TransactionType.expense,
+          categoryId: 'cat-makan',
+          updatedAt: '2026-11-18T10:00:00Z',
+        ),
+      ];
+
+      final cashback = parseQuickAdd(
+        'cashback 15rb',
+        today: _today,
+        categories: allDefaultCategories,
+        overrides: overrides,
+      ) as ParseSuccess;
+      expect(cashback.type, TransactionType.income);
+      expect(cashback.categoryId, 'cat-lainnya-income');
+
+      final hadiah = parseQuickAdd(
+        'hadiah 50rb',
+        today: _today,
+        categories: allDefaultCategories,
+        overrides: overrides,
+      ) as ParseSuccess;
+      expect(hadiah.type, TransactionType.income);
+      expect(hadiah.categoryId, 'cat-beasiswa');
+
+      final plusMatcha = parseQuickAdd(
+        '+25rb matcha',
+        today: _today,
+        categories: allDefaultCategories,
+        overrides: overrides,
+      ) as ParseSuccess;
+      expect(plusMatcha.type, TransactionType.income);
+      expect(plusMatcha.categoryId, 'cat-lainnya-income');
+    });
   });
 }

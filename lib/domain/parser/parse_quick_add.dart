@@ -173,7 +173,7 @@ TransactionType detectTransactionType(
   return TransactionType.expense;
 }
 
-String matchCategoryForType(
+String? _matchBuiltInCategory(
   String rawText,
   TransactionType type,
   List<CategoryRecord> categories,
@@ -206,8 +206,19 @@ String matchCategoryForType(
     }
   }
 
-  if (bestCategoryId != null) return bestCategoryId;
+  return bestCategoryId;
+}
 
+String _fallbackCategoryForType(
+  TransactionType type,
+  List<CategoryRecord> categories,
+) {
+  final targetKind = type == TransactionType.income
+      ? CategoryKind.income
+      : CategoryKind.expense;
+  final relevant = categories
+      .where((c) => c.kind == targetKind && !c.isSystem)
+      .toList();
   for (final cat in relevant) {
     if (cat.name.toLowerCase() == 'lainnya') return cat.id;
   }
@@ -215,6 +226,15 @@ String matchCategoryForType(
   return type == TransactionType.income
       ? 'cat-lainnya-income'
       : 'cat-lainnya-expense';
+}
+
+String matchCategoryForType(
+  String rawText,
+  TransactionType type,
+  List<CategoryRecord> categories,
+) {
+  return _matchBuiltInCategory(rawText, type, categories) ??
+      _fallbackCategoryForType(type, categories);
 }
 
 String _capitalizeFirst(String text) {
@@ -302,7 +322,7 @@ ParseResult parseQuickAdd(
       if (c.kind == CategoryKind.income && !c.isSystem) c.id,
   };
   final explicitPlus = candidate.hasPlusPrefix || hasStandalonePlus;
-  final matchedOverride = overrides.isEmpty
+  final exactOverride = overrides.isEmpty
       ? null
       : matchKeywordOverride(
           remainingText,
@@ -315,15 +335,81 @@ ParseResult parseQuickAdd(
   final String categoryId;
   if (explicitPlus) {
     txType = TransactionType.income;
-    categoryId = matchedOverride?.type == TransactionType.income
-        ? matchedOverride!.categoryId
-        : matchCategoryForType(remainingText, txType, categories);
-  } else if (matchedOverride != null) {
-    txType = matchedOverride.type;
-    categoryId = matchedOverride.categoryId;
+    if (exactOverride?.type == TransactionType.income) {
+      categoryId = exactOverride!.categoryId;
+    } else {
+      final builtInCat = _matchBuiltInCategory(
+        remainingText,
+        TransactionType.income,
+        categories,
+      );
+      if (builtInCat != null) {
+        categoryId = builtInCat;
+      } else {
+        final relaxedIncome = overrides.isEmpty
+            ? null
+            : matchRelaxedKeywordOverride(
+                remainingText,
+                overrides,
+                validExpenseCategoryIds: validExpenseIds,
+                validIncomeCategoryIds: validIncomeIds,
+                requiredType: TransactionType.income,
+              );
+        categoryId = relaxedIncome?.categoryId ??
+            _fallbackCategoryForType(TransactionType.income, categories);
+      }
+    }
+  } else if (exactOverride != null) {
+    // Tier 1: full override phrase appears in input.
+    txType = exactOverride.type;
+    categoryId = exactOverride.categoryId;
   } else {
-    txType = detectTransactionType(remainingText, false);
-    categoryId = matchCategoryForType(remainingText, txType, categories);
+    // Tier 2: built-in rules.
+    final builtInType = detectTransactionType(remainingText, false);
+    final builtInCat = _matchBuiltInCategory(
+      remainingText,
+      builtInType,
+      categories,
+    );
+    if (builtInCat != null) {
+      txType = builtInType;
+      categoryId = builtInCat;
+    } else if (builtInType == TransactionType.income) {
+      // Keep built-in income type; allow Tier 3 only for income overrides.
+      final relaxedIncome = overrides.isEmpty
+          ? null
+          : matchRelaxedKeywordOverride(
+              remainingText,
+              overrides,
+              validExpenseCategoryIds: validExpenseIds,
+              validIncomeCategoryIds: validIncomeIds,
+              requiredType: TransactionType.income,
+            );
+      txType = TransactionType.income;
+      categoryId = relaxedIncome?.categoryId ??
+          _fallbackCategoryForType(TransactionType.income, categories);
+    } else {
+      // Tier 3: relaxed override containing all meaningful input words.
+      final relaxed = overrides.isEmpty
+          ? null
+          : matchRelaxedKeywordOverride(
+              remainingText,
+              overrides,
+              validExpenseCategoryIds: validExpenseIds,
+              validIncomeCategoryIds: validIncomeIds,
+            );
+      if (relaxed != null) {
+        txType = relaxed.type;
+        categoryId = relaxed.categoryId;
+      } else {
+        // Tier 4: Lainnya fallback.
+        txType = TransactionType.expense;
+        categoryId = _fallbackCategoryForType(
+          TransactionType.expense,
+          categories,
+        );
+      }
+    }
   }
 
   final hasUserNote = remainingText.isNotEmpty;

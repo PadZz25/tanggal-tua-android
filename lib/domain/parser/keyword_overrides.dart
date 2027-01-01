@@ -121,3 +121,47 @@ KeywordOverrideRecord? matchKeywordOverride(
 
   return best;
 }
+
+/// Tier-3 relaxed matcher: matches when every meaningful word of the input
+/// appears in the stored override phrase. Ties break by latest updatedAt.
+KeywordOverrideRecord? matchRelaxedKeywordOverride(
+  String noteWithoutAmount,
+  Iterable<KeywordOverrideRecord> overrides, {
+  Set<String>? validExpenseCategoryIds,
+  Set<String>? validIncomeCategoryIds,
+  TransactionType? requiredType,
+}) {
+  final inputPhrase = extractOverridePhrase(noteWithoutAmount);
+  if (inputPhrase.isEmpty) return null;
+  final inputWords = inputPhrase.split(' ').where((w) => w.isNotEmpty).toSet();
+  if (inputWords.isEmpty) return null;
+
+  KeywordOverrideRecord? best;
+  for (final record in overrides) {
+    if (record.type != TransactionType.expense &&
+        record.type != TransactionType.income) {
+      continue;
+    }
+    if (requiredType != null && record.type != requiredType) {
+      continue;
+    }
+    final validIds = record.type == TransactionType.income
+        ? validIncomeCategoryIds
+        : validExpenseCategoryIds;
+    if (validIds != null && !validIds.contains(record.categoryId)) {
+      continue;
+    }
+    final overrideWords = <String>{
+      ...normalizeMatchingText(record.phrase).split(' '),
+      ...extractOverridePhrase(record.phrase).split(' '),
+    }..removeWhere((w) => w.isEmpty);
+    if (overrideWords.isEmpty) continue;
+    if (!inputWords.every(overrideWords.contains)) continue;
+
+    if (best == null || record.updatedAt.compareTo(best.updatedAt) > 0) {
+      best = record;
+    }
+  }
+
+  return best;
+}
