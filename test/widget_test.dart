@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tanggaltua/app.dart';
 import 'package:tanggaltua/data/database.dart';
 import 'package:tanggaltua/data/providers.dart';
+import 'package:tanggaltua/domain/copy.dart';
 import 'package:tanggaltua/features/settings/settings_screen.dart';
 
 void main() {
@@ -96,12 +97,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Pengaturan'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Tampilan'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Gelap'));
     await tester.pumpAndSettle();
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.themeMode, ThemeMode.dark);
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Tanggal Tua · Versi 0.9.0+12'),
+      find.text('${UiStrings.appName} · ${UiStrings.versionLabel}'),
       300,
       scrollable: find
           .descendant(
@@ -111,7 +116,10 @@ void main() {
           .first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Tanggal Tua · Versi 0.9.0+12'), findsOneWidget);
+    expect(
+      find.text('${UiStrings.appName} · ${UiStrings.versionLabel}'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Batalkan toast auto-dismisses after 5 seconds without swipe', (

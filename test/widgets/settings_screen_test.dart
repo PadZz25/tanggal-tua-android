@@ -39,7 +39,7 @@ Future<AppDatabase> _createDb() async {
   return db;
 }
 
-Widget _host(AppDatabase db) {
+Widget _host(AppDatabase db, {double textScale = 1.0}) {
   return ProviderScope(
     overrides: [
       databaseProvider.overrideWithValue(db),
@@ -47,6 +47,12 @@ Widget _host(AppDatabase db) {
     ],
     child: MaterialApp(
       theme: appLightTheme,
+      builder: (ctx, child) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(
+          textScaler: TextScaler.linear(textScale),
+        ),
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: const SettingsScreen(),
     ),
   );
@@ -65,7 +71,7 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
 
 void main() {
   testWidgets(
-    'SettingsScreen supports inline payday, balance validation, threshold, template undo/top order, backup label, inline import/reset',
+    'SettingsScreen shows compact menu without nominals and navigates to all 1-level detail pages',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -76,7 +82,37 @@ void main() {
       await tester.pumpWidget(_host(db));
       await tester.pumpAndSettle();
 
-      // Weekly payday inline
+      // Main menu: clean header, zero nominals, 1-line values, footer.
+      expect(find.text('Pengaturan'), findsOneWidget);
+      expect(
+        find.text(
+          'Sesuaikan tampilan, jadwal kiriman, saldo, dan cadangan datamu.',
+        ),
+        findsNothing,
+      );
+      expect(find.textContaining('Rp 800.000'), findsNothing);
+      expect(find.textContaining('Rp 30.000'), findsNothing);
+      expect(find.text('800rb'), findsNothing);
+      expect(find.text('30rb'), findsNothing);
+
+      expect(find.text('Jadwal kiriman'), findsOneWidget);
+      expect(find.text('Tiap bulan'), findsOneWidget);
+      expect(find.text('Saldo & batas'), findsOneWidget);
+      expect(find.text('Template cepat'), findsOneWidget);
+      expect(find.text('Tampilan'), findsOneWidget);
+      expect(find.text('Terang'), findsOneWidget);
+      expect(find.text('Pengingat'), findsOneWidget);
+      expect(find.text('Mati'), findsOneWidget);
+      expect(find.text('Cadangan & data'), findsOneWidget);
+      expect(find.text('10 hari lalu'), findsOneWidget);
+      expect(
+        find.text('${UiStrings.appName} · ${UiStrings.versionLabel}'),
+        findsOneWidget,
+      );
+
+      // Detail 1: Jadwal kiriman -> change to weekly Rab -> back updates menu value
+      await tester.tap(find.text('Jadwal kiriman'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Tiap minggu'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rab'));
@@ -86,16 +122,17 @@ void main() {
       )..where((t) => t.id.equals('main'))).getSingle();
       expect(s.paydayRepeat, 'weekly');
       expect(s.paydayWeekday, 3);
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tiap minggu'), findsOneWidget);
 
-      // Koreksi Saldo: reject negative and toast on zero delta
-      final balanceField = find.widgetWithText(
-        TextField,
-        'Contoh: 420rb atau 420000',
-      );
+      // Detail 2: Saldo & batas -> balance validation, accurate Mode Tanggal Tua copy, threshold update
+      await tester.tap(find.text('Saldo & batas'));
+      await tester.pumpAndSettle();
+      final balanceField = find.widgetWithText(TextField, 'Contoh: 420rb');
       final adjustBtn = find.text('Sesuaikan');
       await _scrollTo(tester, balanceField);
       await tester.enterText(balanceField, '-1000');
-      await _scrollTo(tester, adjustBtn);
       await tester.tap(adjustBtn);
       await tester.pumpAndSettle();
       expect(
@@ -104,7 +141,6 @@ void main() {
       );
 
       await tester.enterText(balanceField, '800000');
-      await _scrollTo(tester, adjustBtn);
       await tester.tap(adjustBtn);
       await tester.pumpAndSettle();
       expect(
@@ -112,20 +148,28 @@ void main() {
         findsOneWidget,
       );
 
-      // PA-34 inline Batas Mode Tanggal Tua
+      expect(
+        find.text(
+          'Mode Tanggal Tua aktif saat jatah awal harian di bawah angka ini, atau sisa hari ini tinggal 20% atau kurang.',
+        ),
+        findsOneWidget,
+      );
       final thresholdField = find.widgetWithText(TextField, 'Contoh: 30rb');
       final thresholdSaveBtn = find.text('Simpan');
       await _scrollTo(tester, thresholdField);
       await tester.enterText(thresholdField, '45rb');
-      await _scrollTo(tester, thresholdSaveBtn);
       await tester.tap(thresholdSaveBtn);
       await tester.pumpAndSettle();
       s = await (db.select(
         db.settingsEntries,
       )..where((t) => t.id.equals('main'))).getSingle();
       expect(s.tanggalTuaThreshold, 45000);
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
 
-      // Templates: new template goes to top, delete supports undo
+      // Detail 3: Template cepat -> top order and delete with undo
+      await tester.tap(find.text('Template cepat'));
+      await tester.pumpAndSettle();
       final repo = TanggalTuaRepository(db);
       final added = await repo.addTemplate(
         label: 'Es teh',
@@ -144,23 +188,43 @@ void main() {
       await tester.tap(find.text('Batalkan'));
       await tester.pumpAndSettle();
       expect((await repo.getAllTemplates()).any((t) => t.id == added.id), isTrue);
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
 
-      // Scroll down to backup & about
-      await _scrollTo(
-        tester,
-        find.text('Cadangan terakhir: 12 Nov 2026 (10 hari lalu)'),
-      );
+      // Detail 4: Tampilan -> switch to Gelap -> back updates menu value
+      await tester.tap(find.text('Tampilan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gelap'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tema tampilan diperbarui'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+      expect(find.text('Gelap'), findsOneWidget);
+
+      // Detail 5: Cadangan & data -> backup label, replace warning, inline delete confirm
+      await _scrollTo(tester, find.text('Cadangan & data'));
+      await tester.tap(find.text('Cadangan & data'));
+      await tester.pumpAndSettle();
       expect(
         find.text('Cadangan terakhir: 12 Nov 2026 (10 hari lalu)'),
         findsOneWidget,
       );
-      await _scrollTo(tester, find.text('Pilih berkas JSON cadangan'));
-      expect(find.text('Gabungkan data'), findsOneWidget);
+      expect(find.text('Gabungkan'), findsOneWidget);
       expect(find.text('Ganti semua'), findsOneWidget);
-      expect(find.text('Pilih berkas JSON cadangan'), findsOneWidget);
+      expect(find.text('Pilih berkas JSON'), findsOneWidget);
 
-      // Inline delete confirmation panel
-      final deleteAllBtn = find.text('Hapus semua data');
+      await tester.tap(find.text('Ganti semua'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Semua data di perangkat ini akan diganti dengan isi berkas.',
+        ),
+        findsOneWidget,
+      );
+
+      final deleteAllBtn = find.text('Hapus semua data').last;
       await _scrollTo(tester, deleteAllBtn);
       await tester.tap(deleteAllBtn);
       await tester.pumpAndSettle();
@@ -169,10 +233,38 @@ void main() {
       await tester.tap(find.text('Batal'));
       await tester.pumpAndSettle();
       expect(find.text('Ya, hapus total'), findsNothing);
+    },
+  );
 
-      // About card with mascot
-      await _scrollTo(tester, find.textContaining('${UiStrings.appName} · '));
-      expect(find.textContaining('${UiStrings.appName} · '), findsOneWidget);
+  testWidgets(
+    'SettingsScreen and detail pages render cleanly at 1.3x text scale',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final db = await _createDb();
+      addTearDown(db.close);
+
+      await tester.pumpWidget(_host(db, textScale: 1.3));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Saldo & batas'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Template cepat'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+
+      await _scrollTo(tester, find.text('Cadangan & data'));
+      await tester.tap(find.text('Cadangan & data'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     },
   );
 }

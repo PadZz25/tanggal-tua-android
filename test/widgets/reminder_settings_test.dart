@@ -113,14 +113,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Scroll to Pengingat section; permission NOT requested at startup.
-      final switchFinder = find.byKey(const ValueKey('reminder_enabled_switch'));
-      await tester.scrollUntilVisible(
-        switchFinder,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      // Open Pengingat detail page; permission NOT requested at startup.
+      await tester.tap(find.text('Pengingat'));
       await tester.pumpAndSettle();
+      final switchFinder = find.byKey(const ValueKey('reminder_enabled_switch'));
       expect(client.requestCalls, 0);
 
       // Toggle ON while denied -> stays OFF and shows inline warning + Buka pengaturan.
@@ -209,15 +205,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.tap(find.text('Pengingat'));
+        await tester.pumpAndSettle();
+
         final switchFinder = find.byKey(
           const ValueKey('reminder_enabled_switch'),
         );
-        await tester.scrollUntilVisible(
-          switchFinder,
-          300,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
 
         final switchNode = tester.getSemantics(switchFinder);
         final switchData = switchNode.getSemanticsData();
@@ -302,15 +295,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('Pengingat'));
+      await tester.pumpAndSettle();
+
       final switchFinder = find.byKey(
         const ValueKey('reminder_enabled_switch'),
       );
-      await tester.scrollUntilVisible(
-        switchFinder,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
 
       // Hidden when reminder is OFF.
       expect(find.textContaining('Berikutnya:'), findsNothing);
