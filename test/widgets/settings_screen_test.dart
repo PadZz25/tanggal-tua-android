@@ -10,7 +10,6 @@ import 'package:tanggaltua/data/seed.dart';
 import 'package:tanggaltua/domain/copy.dart';
 import 'package:tanggaltua/features/settings/settings_screen.dart';
 import 'package:tanggaltua/theme/app_theme.dart';
-import 'package:tanggaltua/widgets/app_toast.dart';
 
 class _FixedToday extends TodayNotifier {
   @override
@@ -48,14 +47,7 @@ Widget _host(AppDatabase db) {
     ],
     child: MaterialApp(
       theme: appLightTheme,
-      home: const Scaffold(
-        body: Stack(
-          children: [
-            SettingsScreen(),
-            AppToastOverlay(bottomOffset: 14),
-          ],
-        ),
-      ),
+      home: const SettingsScreen(),
     ),
   );
 }

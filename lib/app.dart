@@ -13,7 +13,6 @@ import 'features/history/history_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/recovery/load_failure_screen.dart';
-import 'features/settings/settings_screen.dart';
 import 'features/summary/summary_screen.dart';
 import 'services/android_platform_service.dart';
 import 'theme/app_theme.dart';
@@ -351,8 +350,7 @@ class _AppShell extends ConsumerWidget {
     final body = switch (activeTab) {
       0 => const HomeScreen(),
       1 => const HistoryScreen(),
-      2 => const SummaryScreen(),
-      _ => const SettingsScreen(),
+      _ => const SummaryScreen(),
     };
 
     return Scaffold(
@@ -360,11 +358,11 @@ class _AppShell extends ConsumerWidget {
       body: Stack(
         children: [
           RepaintBoundary(child: body),
-          AppToastOverlay(bottomOffset: activeTab == 0 ? 84 : 14),
+          AppToastOverlay(bottomOffset: activeTab == 0 ? 138 : 14),
         ],
       ),
       bottomNavigationBar: _KeyboardAwareNavBar(
-        selectedIndex: activeTab,
+        selectedIndex: activeTab.clamp(0, 2),
         onDestinationSelected: (idx) =>
             ref.read(activeTabProvider.notifier).setTab(idx),
       ),
@@ -409,11 +407,6 @@ class _KeyboardAwareNavBar extends StatelessWidget {
             icon: Icon(Icons.pie_chart_outline_rounded),
             selectedIcon: Icon(Icons.pie_chart_rounded),
             label: 'Ringkasan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings_rounded),
-            label: 'Pengaturan',
           ),
         ],
       ),

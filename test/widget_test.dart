@@ -92,8 +92,10 @@ void main() {
     expect(find.text('Minggu'), findsOneWidget);
     expect(find.text('Bulan'), findsOneWidget);
 
-    // Navigate to Pengaturan (tab 4) and verify dark theme switch and version
-    await tester.tap(find.text('Pengaturan'));
+    // Navigate back to Beranda, open Pengaturan via header gear, verify dark theme switch and version
+    await tester.tap(find.text('Beranda'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Pengaturan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Gelap'));
     await tester.pumpAndSettle();

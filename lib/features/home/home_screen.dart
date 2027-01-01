@@ -16,6 +16,7 @@ import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
 import '../budgets/budgets_screen.dart';
 import '../goals/goal_detail_screen.dart';
+import '../settings/settings_screen.dart';
 import '../transactions/post_save_effects.dart';
 import '../transactions/transaction_sheet.dart';
 import 'hero_card.dart';
@@ -70,19 +71,15 @@ class _HomeHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
-    final mood =
-        ref.watch(homeStateProvider.select((h) => h?.mood)) ?? MascotMood.smile;
     return Row(
       children: [
-        RecehMascot(mood: mood, size: 32, reactToSaves: true),
-        const SizedBox(width: 10),
         Expanded(
           child: Text(
             UiStrings.appName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 18,
+              fontSize: 22,
               fontWeight: FontWeight.w800,
               color: colors.ink,
             ),
@@ -100,14 +97,16 @@ class _HomeHeader extends ConsumerWidget {
           width: 44,
           height: 44,
           child: IconButton.outlined(
-            onPressed: () => showTransactionSheet(context),
-            tooltip: 'Tambah transaksi lengkap',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+            ),
+            tooltip: 'Pengaturan',
             style: IconButton.styleFrom(
               side: BorderSide(color: colors.borderControl),
               backgroundColor: colors.surface,
               padding: EdgeInsets.zero,
             ),
-            icon: Icon(Icons.add_rounded, size: 20, color: colors.ink),
+            icon: Icon(Icons.settings_outlined, size: 20, color: colors.ink),
           ),
         ),
       ],
@@ -211,7 +210,9 @@ class _HeroSection extends ConsumerWidget {
         context,
         initialType: TransactionType.income,
       ),
-      onEditPayday: () => ref.read(activeTabProvider.notifier).setTab(3),
+      onEditPayday: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+      ),
     );
   }
 }

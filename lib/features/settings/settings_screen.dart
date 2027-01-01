@@ -16,6 +16,7 @@ import '../../domain/money.dart';
 import '../../domain/reminder.dart';
 import '../../services/backup_export_service.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_toast.dart';
 import '../../widgets/category_icon.dart';
 import '../../widgets/mascot.dart';
 import '../../widgets/payday_schedule_control.dart';
@@ -67,49 +68,92 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ready = ref.watch(settingsProvider.select((s) => s.value != null));
     if (!ready) {
-      return const Center(child: CircularProgressIndicator());
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
     }
     final colors = context.appColors;
+    final canPop = Navigator.of(context).canPop();
 
-    return SafeArea(
-      child: ListView(
-        key: const PageStorageKey<String>('settings_list'),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+    return Scaffold(
+      body: Stack(
         children: [
-          Text(
-            'Pengaturan',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-              color: colors.ink,
+          SafeArea(
+            child: ListView(
+              key: const PageStorageKey<String>('settings_list'),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (canPop) ...[
+                      SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: IconButton.outlined(
+                          tooltip: 'Kembali',
+                          style: IconButton.styleFrom(
+                            side: BorderSide(color: colors.border),
+                            backgroundColor: colors.surface,
+                            padding: EdgeInsets.zero,
+                          ),
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: Icon(
+                            Icons.arrow_back_rounded,
+                            size: 20,
+                            color: colors.ink,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pengaturan',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.3,
+                              color: colors.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Sesuaikan tampilan, jadwal kiriman, saldo, dan cadangan datamu.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: colors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const _ThemeSection(),
+                const SizedBox(height: 16),
+                const _PaydaySection(),
+                const SizedBox(height: 16),
+                const _BalanceAdjustmentSection(),
+                const SizedBox(height: 16),
+                const _TanggalTuaThresholdSection(),
+                const SizedBox(height: 16),
+                const _TemplatesSection(),
+                const SizedBox(height: 16),
+                const _ReminderSection(),
+                const SizedBox(height: 16),
+                const _DataSection(),
+                const SizedBox(height: 16),
+                const _AboutSection(),
+              ],
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            'Sesuaikan tampilan, jadwal kiriman, saldo, dan cadangan datamu.',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: colors.muted,
-            ),
-          ),
-          const SizedBox(height: 16),
-          const _ThemeSection(),
-          const SizedBox(height: 16),
-          const _PaydaySection(),
-          const SizedBox(height: 16),
-          const _BalanceAdjustmentSection(),
-          const SizedBox(height: 16),
-          const _TanggalTuaThresholdSection(),
-          const SizedBox(height: 16),
-          const _TemplatesSection(),
-          const SizedBox(height: 16),
-          const _ReminderSection(),
-          const SizedBox(height: 16),
-          const _DataSection(),
-          const SizedBox(height: 16),
-          const _AboutSection(),
+          const AppToastOverlay(bottomOffset: 16),
         ],
       ),
     );

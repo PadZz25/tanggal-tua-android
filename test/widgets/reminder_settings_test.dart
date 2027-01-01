@@ -16,7 +16,6 @@ import 'package:tanggaltua/features/settings/settings_screen.dart';
 import 'package:tanggaltua/services/android_platform_service.dart';
 import 'package:tanggaltua/services/reminder_notification_service.dart';
 import 'package:tanggaltua/theme/app_theme.dart';
-import 'package:tanggaltua/widgets/app_toast.dart';
 
 class _SpyNotificationClient implements ReminderNotificationClient {
   bool grantPermission = false;
@@ -108,14 +107,7 @@ void main() {
           container: container,
           child: MaterialApp(
             theme: appLightTheme,
-            home: const Scaffold(
-              body: Stack(
-                children: [
-                  SettingsScreen(),
-                  AppToastOverlay(bottomOffset: 14),
-                ],
-              ),
-            ),
+            home: const SettingsScreen(),
           ),
         ),
       );
@@ -211,7 +203,7 @@ void main() {
             container: container,
             child: MaterialApp(
               theme: appLightTheme,
-              home: const Scaffold(body: SettingsScreen()),
+              home: const SettingsScreen(),
             ),
           ),
         );
@@ -304,7 +296,7 @@ void main() {
           container: container,
           child: MaterialApp(
             theme: appLightTheme,
-            home: const Scaffold(body: SettingsScreen()),
+            home: const SettingsScreen(),
           ),
         ),
       );

@@ -46,7 +46,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(navBar.destinations.length, 4);
+    expect(navBar.destinations.length, 3);
     expect(navBar.height, isNull);
 
     final theme = appLightTheme.navigationBarTheme;
@@ -86,6 +86,17 @@ void main() {
     expect(find.text('Beranda'), findsOneWidget);
     expect(find.text('Riwayat'), findsOneWidget);
     expect(find.text('Ringkasan'), findsOneWidget);
+    expect(find.text('Pengaturan'), findsNothing);
+
+    // Gear icon in Beranda header pushes SettingsScreen with a back button.
+    final gear = find.byTooltip('Pengaturan');
+    expect(gear, findsOneWidget);
+    await tester.tap(gear);
+    await tester.pumpAndSettle();
     expect(find.text('Pengaturan'), findsOneWidget);
+    expect(find.byTooltip('Kembali'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
+    expect(find.text('Beranda'), findsOneWidget);
   });
 }
