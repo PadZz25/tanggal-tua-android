@@ -82,19 +82,28 @@ class _HomeHeader extends ConsumerWidget {
         ),
         const SizedBox(width: 8),
         _StreakPill(
-          onTap: () => showStreakSheet(
-            context,
-            onRecordTransaction: () => showTransactionSheet(context),
-          ),
+          onTap: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            showStreakSheet(
+              context,
+              onRecordTransaction: () {
+                FocusManager.instance.primaryFocus?.unfocus();
+                showTransactionSheet(context);
+              },
+            );
+          },
         ),
         const SizedBox(width: 8),
         SizedBox(
           width: 44,
           height: 44,
           child: IconButton.outlined(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-            ),
+            onPressed: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+              );
+            },
             tooltip: 'Pengaturan',
             style: IconButton.styleFrom(
               side: BorderSide(color: colors.borderControl),
@@ -201,13 +210,19 @@ class _HeroSection extends ConsumerWidget {
       showPaydayBanner: showPaydayBanner,
       onDismissPaydayBanner: () =>
           ref.read(paydayRolledBannerProvider.notifier).dismiss(),
-      onRecordIncome: () => showTransactionSheet(
-        context,
-        initialType: TransactionType.income,
-      ),
-      onEditPayday: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-      ),
+      onRecordIncome: () {
+        FocusManager.instance.primaryFocus?.unfocus();
+        showTransactionSheet(
+          context,
+          initialType: TransactionType.income,
+        );
+      },
+      onEditPayday: () {
+        FocusManager.instance.primaryFocus?.unfocus();
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+        );
+      },
     );
   }
 }
@@ -481,9 +496,12 @@ class _HomeBannerSection extends ConsumerWidget {
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const BudgetsScreen()),
-            ),
+            onTap: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const BudgetsScreen()),
+              );
+            },
             child: ExcludeSemantics(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 44),
@@ -662,6 +680,7 @@ class _TodayTransactionRow extends ConsumerWidget {
               onUndo: canOpenGoal
                   ? () {
                       if (context.mounted) {
+                        FocusManager.instance.primaryFocus?.unfocus();
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => GoalDetailScreen(goalId: goalId),
@@ -671,7 +690,10 @@ class _TodayTransactionRow extends ConsumerWidget {
                     }
                   : null,
             )
-          : () => showTransactionSheet(context, existing: tx),
+          : () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              showTransactionSheet(context, existing: tx);
+            },
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 60),
         child: Padding(

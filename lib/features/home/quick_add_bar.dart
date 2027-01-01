@@ -181,6 +181,8 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
   }
 
   Future<void> _openManualForm() async {
+    _focusNode.unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     final openingDate = ref.read(settingsProvider).value?.openingDate;
     final categories = ref.read(categoriesProvider).value ?? const [];
     final overrides = ref.read(keywordOverridesProvider).value ?? const [];
@@ -204,9 +206,11 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
       initialNote: draft.note,
       defaultDate: draft.date,
     );
-    if (saved == true && mounted) {
+    if (!mounted) return;
+    _focusNode.unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (saved == true) {
       _controller.clear();
-      _focusNode.unfocus();
       setState(() {
         _hintMessage = null;
         _resetDraftOverrides();

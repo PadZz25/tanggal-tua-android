@@ -346,6 +346,11 @@ class _AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen<int>(activeTabProvider, (prev, next) {
+      if (prev != next) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
+    });
     final activeTab = ref.watch(activeTabProvider);
     final body = switch (activeTab) {
       0 => const HomeScreen(),
@@ -363,8 +368,10 @@ class _AppShell extends ConsumerWidget {
       ),
       bottomNavigationBar: _KeyboardAwareNavBar(
         selectedIndex: activeTab.clamp(0, 2),
-        onDestinationSelected: (idx) =>
-            ref.read(activeTabProvider.notifier).setTab(idx),
+        onDestinationSelected: (idx) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          ref.read(activeTabProvider.notifier).setTab(idx);
+        },
       ),
     );
   }

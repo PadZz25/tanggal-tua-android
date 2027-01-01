@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -302,4 +302,156 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);
   });
+
+  testWidgets(
+    'QuickAddBar releases focus when opening Pengaturan, manual form, and switching tabs',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = await _createSeededDb();
+      addTearDown(db.close);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            todayProvider.overrideWith(_FixedTodayNotifier.new),
+          ],
+          child: const TanggalTuaApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final input = find.widgetWithText(TextField, 'Ketik: kopi 18rb');
+      FocusNode focusNode() => tester.widget<TextField>(input).focusNode!;
+
+      // 1. Gear -> Pengaturan -> Kembali
+      await tester.tap(input);
+      await tester.pump();
+      expect(focusNode().hasFocus, isTrue);
+      await tester.tap(find.byTooltip('Pengaturan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+      expect(focusNode().hasFocus, isFalse);
+
+      // 2. Manual form -> cancel (draft kept, focus released) and save (cleared, focus released)
+      await tester.tap(input);
+      await tester.enterText(input, 'matcha');
+      await tester.pump();
+      expect(focusNode().hasFocus, isTrue);
+      await tester.tap(find.byTooltip('Buka form lengkap'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tutup panel'));
+      await tester.pumpAndSettle();
+      expect(focusNode().hasFocus, isFalse);
+      expect(tester.widget<TextField>(input).controller!.text, 'matcha');
+
+      await tester.tap(input);
+      await tester.enterText(input, 'matcha 22rb');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Buka form lengkap'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+      expect(focusNode().hasFocus, isFalse);
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+
+      // 3. Switch tab via Lihat semua -> back to Beranda
+      await tester.tap(input);
+      await tester.pump();
+      expect(focusNode().hasFocus, isTrue);
+      await tester.tap(find.text('Lihat semua'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Beranda'));
+      await tester.pumpAndSettle();
+      expect(focusNode().hasFocus, isFalse);
+
+      // 4. Switch tab via bottom nav Ringkasan -> back to Beranda
+      await tester.tap(input);
+      await tester.pump();
+      expect(focusNode().hasFocus, isTrue);
+      await tester.tap(find.text('Ringkasan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Beranda'));
+      await tester.pumpAndSettle();
+      expect(focusNode().hasFocus, isFalse);
+    },
+  );
+
+  testWidgets(
+    'undo restores previous keyword override (type, category, updatedAt) instead of deleting it',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = await _createSeededDb();
+      addTearDown(db.close);
+      final repo = TanggalTuaRepository(db);
+
+      const originalTs = '2026-11-01T08:00:00Z';
+      await repo.upsertKeywordOverride(
+        phrase: 'matcha',
+        type: TransactionType.expense,
+        categoryId: 'cat-jajan',
+        updatedAt: originalTs,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            todayProvider.overrideWith(_FixedTodayNotifier.new),
+          ],
+          child: const TanggalTuaApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final input = find.widgetWithText(TextField, 'Ketik: kopi 18rb');
+      await tester.enterText(input, 'matcha 22rb');
+      await tester.pump();
+      expect(find.text('Keluar'), findsOneWidget);
+      expect(find.text('Jajan'), findsOneWidget);
+
+      // Change type Keluar -> Masuk and pick Beasiswa
+      await tester.tap(find.byKey(const ValueKey('quick_add_type_chip')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('quick_add_category_chip')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Beasiswa'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Simpan catatan cepat'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+
+      final overwritten = await repo.getKeywordOverride('matcha');
+      expect(overwritten, isNotNull);
+      expect(overwritten!.type, TransactionType.income);
+      expect(overwritten.categoryId, 'cat-beasiswa');
+
+      // Undo must restore exact previous override (including updatedAt).
+      await tester.tap(find.text('Batalkan'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+
+      final restored = await repo.getKeywordOverride('matcha');
+      expect(
+        restored,
+        const KeywordOverrideRecord(
+          phrase: 'matcha',
+          type: TransactionType.expense,
+          categoryId: 'cat-jajan',
+          updatedAt: originalTs,
+        ),
+      );
+      expect(await repo.getAllTransactions(), isEmpty);
+
+      // Next input predicts Jajan / Keluar again.
+      await tester.enterText(input, 'matcha 18rb');
+      await tester.pump();
+      expect(find.text('Keluar'), findsOneWidget);
+      expect(find.text('Jajan'), findsOneWidget);
+    },
+  );
 }
