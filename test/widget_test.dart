@@ -57,9 +57,8 @@ void main() {
     await tester.tap(find.text('Mulai'));
     await tester.pumpAndSettle();
 
-    // Beranda shows hero and "Sisa uang"
-    expect(find.text('Sisa uang'), findsOneWidget);
-    expect(find.text('Rp 845.000'), findsOneWidget);
+    // Beranda shows hero and compact "Sisa uang" line
+    expect(find.textContaining('Sisa uang Rp 845.000'), findsOneWidget);
 
     // Quick-add "kopi 18rb" updates balance immediately
     await tester.enterText(
@@ -70,7 +69,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Rp 827.000'), findsOneWidget);
+    expect(find.textContaining('Sisa uang Rp 827.000'), findsOneWidget);
     expect(find.text('Kopi'), findsWidgets);
 
     // Undo restores exact balance
@@ -78,7 +77,7 @@ void main() {
     await tester.tap(find.text('Batalkan'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Rp 845.000'), findsOneWidget);
+    expect(find.textContaining('Sisa uang Rp 845.000'), findsOneWidget);
 
     // Navigate to Riwayat
     await tester.tap(find.text('Riwayat'));
@@ -163,6 +162,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Batalkan'), findsNothing);
-    expect(find.text('Rp 495.000'), findsOneWidget);
+    expect(find.textContaining('Sisa uang Rp 495.000'), findsOneWidget);
   });
 }

@@ -192,7 +192,7 @@ class _AnimatedHeroAmountState extends State<_AnimatedHeroAmount>
   }
 }
 
-class HeroCard extends StatelessWidget {
+class HeroCard extends StatefulWidget {
   const HeroCard({
     super.key,
     required this.state,
@@ -215,43 +215,57 @@ class HeroCard extends StatelessWidget {
   final VoidCallback? onDismissPaydayBanner;
 
   @override
+  State<HeroCard> createState() => _HeroCardState();
+}
+
+class _HeroCardState extends State<HeroCard> {
+  bool _expanded = false;
+
+  void _toggleExpanded() {
+    HapticFeedback.selectionClick();
+    setState(() => _expanded = !_expanded);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     final colors = context.appColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final disableAnims = MediaQuery.disableAnimationsOf(context);
     final isWarm =
         state.state == HomeStateKind.tanggalTua ||
         state.state == HomeStateKind.over;
     final decoration = _heroDecoration(colors, isWarm: isWarm, isDark: isDark);
-    final shortPayday = formatShortDate(nextPayday);
-    final chipText = state.state == HomeStateKind.tanggalTua
-        ? '$shortPayday · ${state.daysLeft} hari lagi'
-        : 'Kiriman $shortPayday · ${state.daysLeft} hari lagi';
+    final shortPayday = formatShortDate(widget.nextPayday);
     final showCelebration = canShowMascotCelebration(
-      celebration: celebration,
+      celebration: widget.celebration,
       homeState: state.state,
-      today: today,
+      today: widget.today,
     );
-    final displayMood = showCelebration ? celebration!.mood : state.mood;
+    final displayMood = showCelebration ? widget.celebration!.mood : state.mood;
     final mascotCopy = showCelebration
-        ? celebration!.message
+        ? widget.celebration!.message
         : getMascotCopy(
             state: state.state,
-            today: today,
+            today: widget.today,
             remainingToday: state.remainingToday,
           );
 
-    final banner = showPaydayBanner
+    final banner = widget.showPaydayBanner
         ? Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: _PaydayHeroBanner(
               onRecord: () {
-                onDismissPaydayBanner?.call();
-                onRecordIncome();
+                widget.onDismissPaydayBanner?.call();
+                widget.onRecordIncome();
               },
-              onDismiss: () => onDismissPaydayBanner?.call(),
+              onDismiss: () => widget.onDismissPaydayBanner?.call(),
             ),
           )
         : null;
+
+    final isPaydayNeeded = state.state == HomeStateKind.paydayNeeded;
+    final isBroke = state.state == HomeStateKind.broke;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -260,84 +274,231 @@ class HeroCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?banner,
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              if (state.state == HomeStateKind.tanggalTua)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.coin,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    UiStrings.heroBadgeTanggalTua,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: colors.coinInk,
-                    ),
-                  ),
-                )
-              else
-                Text(
-                  state.state == HomeStateKind.paydayNeeded
-                      ? UiStrings.remainingBalanceLabel
-                      : UiStrings.heroLabelNormal,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: colors.heroInk,
-                  ),
-                ),
-              if (state.state != HomeStateKind.paydayNeeded)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.heroChip,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    chipText,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: colors.heroInk,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (state.state == HomeStateKind.paydayNeeded)
+          if (isPaydayNeeded) ...[
+            Text(
+              UiStrings.remainingBalanceLabel,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: colors.heroInk,
+              ),
+            ),
+            const SizedBox(height: 10),
             _PaydayNeededBody(
               currentBalance: state.currentBalance,
-              onEditPayday: onEditPayday,
-              onRecordIncome: onRecordIncome,
-            )
-          else if (state.state == HomeStateKind.broke)
-            _BrokeBody(
-              currentBalance: state.currentBalance,
-              onRecordIncome: onRecordIncome,
-            )
-          else
-            _AllowanceBody(state: state),
-          const SizedBox(height: 12),
+              onEditPayday: widget.onEditPayday,
+              onRecordIncome: widget.onRecordIncome,
+            ),
+          ] else ...[
+            Semantics(
+              container: true,
+              button: true,
+              expanded: _expanded,
+              label: _expanded
+                  ? 'Sembunyikan rincian jatah'
+                  : 'Tampilkan rincian jatah',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleExpanded,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: state.state == HomeStateKind.tanggalTua
+                              ? Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colors.coin,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      UiStrings.heroBadgeTanggalTua,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: colors.coinInk,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : Text(
+                                  UiStrings.heroLabelNormal,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.heroInk,
+                                  ),
+                                ),
+                        ),
+                        Icon(
+                          _expanded
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                          size: 22,
+                          color: colors.heroInk,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    if (isBroke)
+                      HeroAmountText(value: 'Rp 0', color: colors.heroInk)
+                    else
+                      _AnimatedHeroAmount(
+                        target: state.remainingToday,
+                        color: colors.heroInk,
+                      ),
+                    const SizedBox(height: 4),
+                    _CompactBalanceLine(
+                      currentBalance: state.currentBalance,
+                      daysLeft: state.daysLeft,
+                    ),
+                    if (disableAnims)
+                      (_expanded
+                          ? _HeroExpandedDetails(
+                              state: state,
+                              shortPayday: shortPayday,
+                              isBroke: isBroke,
+                            )
+                          : const SizedBox.shrink())
+                    else
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: _expanded
+                            ? _HeroExpandedDetails(
+                                state: state,
+                                shortPayday: shortPayday,
+                                isBroke: isBroke,
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (isBroke) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colors.coin,
+                    foregroundColor: colors.coinInk,
+                    minimumSize: const Size(44, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                    textStyle: const TextStyle(
+                      fontFamily: 'PlusJakartaSans',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  onPressed: widget.onRecordIncome,
+                  child: const Text(UiStrings.recordIncomeCta),
+                ),
+              ),
+            ],
+          ],
+          const SizedBox(height: 14),
           _MascotBubble(
             homeState: state.state,
             mood: displayMood,
             text: mascotCopy,
             isCelebrating: showCelebration,
-            today: today,
+            today: widget.today,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactBalanceLine extends StatelessWidget {
+  const _CompactBalanceLine({
+    required this.currentBalance,
+    required this.daysLeft,
+  });
+
+  final int currentBalance;
+  final int daysLeft;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Semantics(
+      label:
+          '${UiStrings.remainingBalanceLabel} ${formatSpokenRupiah(currentBalance)}, $daysLeft hari lagi',
+      excludeSemantics: true,
+      child: Text(
+        '${UiStrings.remainingBalanceLabel} ${formatFull(currentBalance)} · $daysLeft hari lagi',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: colors.heroInk.withValues(alpha: 0.95),
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroExpandedDetails extends StatelessWidget {
+  const _HeroExpandedDetails({
+    required this.state,
+    required this.shortPayday,
+    required this.isBroke,
+  });
+
+  final HomeStateResult state;
+  final String shortPayday;
+  final bool isBroke;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Divider(height: 1, color: colors.heroTrack),
+          const SizedBox(height: 12),
+          if (!isBroke) ...[
+            Text(
+              'Jatah awal ${formatHeroShort(state.dailyAllowance)} · Terpakai ${formatHeroShort(state.spentToday)}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: colors.heroInk,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 4),
+          ],
+          Text(
+            'Kiriman $shortPayday',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: colors.heroInk,
+            ),
+          ),
+          const SizedBox(height: 10),
+          HeroProgressBar(
+            ratio: isBroke ? 1.0 : state.usedRatio,
+            trackColor: colors.heroTrack,
+            fillColor: colors.coin,
+            height: 8,
           ),
         ],
       ),
@@ -514,136 +675,6 @@ class _PaydayNeededBody extends StatelessWidget {
   }
 }
 
-class _BrokeBody extends StatelessWidget {
-  const _BrokeBody({
-    required this.currentBalance,
-    required this.onRecordIncome,
-  });
-
-  final int currentBalance;
-  final VoidCallback onRecordIncome;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        HeroAmountText(value: 'Rp 0', color: colors.heroInk),
-        const SizedBox(height: 4),
-        _BalanceLine(currentBalance: currentBalance),
-        const SizedBox(height: 12),
-        HeroProgressBar(
-          ratio: 1.0,
-          trackColor: colors.heroTrack,
-          fillColor: colors.coin,
-          height: 10,
-        ),
-        const SizedBox(height: 14),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: colors.coin,
-              foregroundColor: colors.coinInk,
-              minimumSize: const Size(44, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(22),
-              ),
-              textStyle: const TextStyle(
-                fontFamily: 'PlusJakartaSans',
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            onPressed: onRecordIncome,
-            child: const Text(UiStrings.recordIncomeCta),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AllowanceBody extends StatelessWidget {
-  const _AllowanceBody({required this.state});
-
-  final HomeStateResult state;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _AnimatedHeroAmount(
-          target: state.remainingToday,
-          color: colors.heroInk,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'dari jatah ${formatHeroShort(state.dailyAllowance)} · terpakai ${formatHeroShort(state.spentToday)}',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: colors.heroInk.withValues(alpha: 0.95),
-          ),
-        ),
-        const SizedBox(height: 2),
-        _BalanceLine(currentBalance: state.currentBalance),
-        const SizedBox(height: 12),
-        HeroProgressBar(
-          ratio: state.usedRatio,
-          trackColor: colors.heroTrack,
-          fillColor: colors.coin,
-          height: 10,
-        ),
-      ],
-    );
-  }
-}
-
-class _BalanceLine extends StatelessWidget {
-  const _BalanceLine({required this.currentBalance});
-
-  final int currentBalance;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Semantics(
-      label:
-          '${UiStrings.remainingBalanceLabel} ${formatSpokenRupiah(currentBalance)}',
-      excludeSemantics: true,
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 2,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text(
-            UiStrings.remainingBalanceLabel,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: colors.heroMuted,
-            ),
-          ),
-          Text(
-            formatFull(currentBalance),
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: colors.heroInk,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _MascotBubble extends StatefulWidget {
   const _MascotBubble({
     required this.homeState,
@@ -748,11 +779,67 @@ class _MascotBubbleState extends State<_MascotBubble> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final disableAnims = MediaQuery.disableAnimationsOf(context);
     final activeMood = _showingWink ? MascotMood.wink : widget.mood;
     final activeText = _tapMessage ?? widget.text;
     final radius = BorderRadius.circular(18);
 
-    // Decision 2 (Opsi A): entire mascot bubble is tappable for thumb comfort.
+    final textStyle = TextStyle(
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+      color: colors.heroInk,
+      height: 1.3,
+    );
+    final bubbleRow = Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          RecehMascot(
+            mood: activeMood,
+            size: 46,
+            reactToSaves: true,
+            enableIdleBehavior: true,
+            localReactionEvent: _localReaction,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 46),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: disableAnims
+                    ? Text(
+                        activeText,
+                        key: ValueKey<String>(activeText),
+                        softWrap: true,
+                        style: textStyle,
+                      )
+                    : AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        layoutBuilder: (currentChild, previousChildren) =>
+                            Stack(
+                              alignment: Alignment.centerLeft,
+                              children: [
+                                ...previousChildren,
+                                ?currentChild,
+                              ],
+                            ),
+                        child: Text(
+                          activeText,
+                          key: ValueKey<String>(activeText),
+                          softWrap: true,
+                          style: textStyle,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    // Full-width bubble; only height animates downward while mascot stays anchored top-left.
     return Semantics(
       container: true,
       button: true,
@@ -762,36 +849,16 @@ class _MascotBubbleState extends State<_MascotBubble> {
         borderRadius: radius,
         child: InkWell(
           borderRadius: radius,
-          splashFactory: MediaQuery.disableAnimationsOf(context)
-              ? NoSplash.splashFactory
-              : null,
+          splashFactory: disableAnims ? NoSplash.splashFactory : null,
           onTap: _handleTap,
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(
-              children: [
-                RecehMascot(
-                  mood: activeMood,
-                  size: 40,
-                  reactToSaves: true,
-                  enableIdleBehavior: true,
-                  localReactionEvent: _localReaction,
+          child: disableAnims
+              ? bubbleRow
+              : AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: bubbleRow,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    activeText,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: colors.heroInk,
-                      height: 1.3,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

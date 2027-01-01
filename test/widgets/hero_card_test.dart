@@ -14,6 +14,7 @@ import 'package:tanggaltua/widgets/mascot.dart';
 Widget _wrap(
   Widget child, {
   bool disableAnimations = false,
+  double textScale = 1.0,
   Brightness brightness = Brightness.light,
 }) {
   return ProviderScope(
@@ -22,6 +23,7 @@ Widget _wrap(
       home: MediaQuery(
         data: MediaQueryData(
           size: const Size(390, 844),
+          textScaler: TextScaler.linear(textScale),
           disableAnimations: disableAnimations,
         ),
         child: Scaffold(
@@ -39,7 +41,7 @@ void main() {
   const today = '2026-11-22';
   const nextPayday = '2026-12-01';
 
-  testWidgets('normal state renders allowance, chip, balance, and bubble', (
+  testWidgets('normal state stays compact until tapped to reveal details', (
     tester,
   ) async {
     final state = getHomeState(
@@ -64,15 +66,24 @@ void main() {
     );
 
     expect(find.text('Jatah hari ini'), findsOneWidget);
-    expect(find.text('Kiriman 1 Des · 9 hari lagi'), findsOneWidget);
     expect(find.text('Rp 53,8rb'), findsOneWidget);
-    expect(find.text('dari jatah Rp 88,8rb · terpakai Rp 35rb'), findsOneWidget);
-    expect(find.text('Sisa uang'), findsOneWidget);
-    expect(find.text('Rp 764.000'), findsOneWidget);
+    expect(find.text('Sisa uang Rp 764.000 · 9 hari lagi'), findsOneWidget);
     expect(find.byType(RecehMascot), findsOneWidget);
+    expect(find.text('Jatah awal Rp 88,8rb · Terpakai Rp 35rb'), findsNothing);
+    expect(find.text('Kiriman 1 Des'), findsNothing);
+
+    await tester.tap(find.text('Rp 53,8rb'));
+    await tester.pumpAndSettle();
+    expect(find.text('Jatah awal Rp 88,8rb · Terpakai Rp 35rb'), findsOneWidget);
+    expect(find.text('Kiriman 1 Des'), findsOneWidget);
+
+    await tester.tap(find.text('Rp 53,8rb'));
+    await tester.pumpAndSettle();
+    expect(find.text('Jatah awal Rp 88,8rb · Terpakai Rp 35rb'), findsNothing);
+    expect(find.text('Kiriman 1 Des'), findsNothing);
   });
 
-  testWidgets('fresh state shows full daily allowance and zero spent', (
+  testWidgets('fresh state shows full daily allowance and zero spent on expand', (
     tester,
   ) async {
     final state = getHomeState(
@@ -98,14 +109,17 @@ void main() {
 
     expect(find.text('Jatah hari ini'), findsOneWidget);
     expect(find.text('Rp 88,8rb'), findsOneWidget);
-    expect(find.text('dari jatah Rp 88,8rb · terpakai Rp 0'), findsOneWidget);
     expect(
       find.text(getMascotCopy(state: HomeStateKind.fresh, today: today)),
       findsOneWidget,
     );
+
+    await tester.tap(find.text('Rp 88,8rb'));
+    await tester.pumpAndSettle();
+    expect(find.text('Jatah awal Rp 88,8rb · Terpakai Rp 0'), findsOneWidget);
   });
 
-  testWidgets('tanggalTua replaces left label with yellow pill and short chip', (
+  testWidgets('tanggalTua replaces left label with yellow pill and shows payday on expand', (
     tester,
   ) async {
     final state = getHomeState(
@@ -131,8 +145,12 @@ void main() {
 
     expect(find.text('Mode Tanggal Tua'), findsOneWidget);
     expect(find.text('Jatah hari ini'), findsNothing);
-    expect(find.text('1 Des · 9 hari lagi'), findsOneWidget);
-    expect(find.textContaining('Kiriman 1 Des'), findsNothing);
+    expect(find.text('Sisa uang Rp 349.000 · 9 hari lagi'), findsOneWidget);
+    expect(find.text('Kiriman 1 Des'), findsNothing);
+
+    await tester.tap(find.text('Mode Tanggal Tua'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kiriman 1 Des'), findsOneWidget);
   });
 
   testWidgets('over state keeps Jatah hari ini label and negative amount', (
@@ -191,8 +209,8 @@ void main() {
 
     expect(find.text('Jatah hari ini'), findsOneWidget);
     expect(find.text('Rp 0'), findsOneWidget);
-    expect(find.text('−Rp 286.000'), findsOneWidget);
-    expect(find.textContaining('dari jatah'), findsNothing);
+    expect(find.text('Sisa uang −Rp 286.000 · 9 hari lagi'), findsOneWidget);
+    expect(find.textContaining('Jatah awal'), findsNothing);
     expect(find.text('Catat pemasukan'), findsOneWidget);
 
     await tester.tap(find.text('Catat pemasukan'));
@@ -406,6 +424,7 @@ void main() {
           ),
         ),
       );
+      await tester.pump(const Duration(milliseconds: 250));
       expect(find.text(celebration.message), findsNothing);
       expect(
         tester.widget<RecehMascot>(find.byType(RecehMascot)).mood,
@@ -448,6 +467,7 @@ void main() {
             ),
           ),
         );
+        await tester.pump(const Duration(milliseconds: 250));
         expect(find.text(celebration.message), findsNothing);
         expect(
           tester.widget<RecehMascot>(find.byType(RecehMascot)).mood,
@@ -649,4 +669,88 @@ void main() {
       handle.dispose();
     }
   });
+
+  testWidgets(
+    'Receh bubble grows downward at 1.3x keeping mascot top-anchored, never toggles hero, and respects disableAnimations',
+    (tester) async {
+      final shortState = getHomeState(
+        today: today,
+        nextPayday: nextPayday,
+        currentBalance: 764000,
+        spentToday: 35000,
+        tanggalTuaThreshold: 30000,
+      );
+      final longCelebration = const MascotCelebration(
+        mood: MascotMood.cheer,
+        message: 'Jatah hari ini masih utuh. Pakai buat yang paling kamu mau ya.',
+        date: today,
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          HeroCard(
+            state: shortState,
+            nextPayday: nextPayday,
+            today: today,
+            onRecordIncome: () {},
+            onEditPayday: () {},
+          ),
+          textScale: 1.3,
+          disableAnimations: true,
+        ),
+      );
+      await tester.pump();
+
+      final shortCopy = getMascotCopy(
+        state: HomeStateKind.normal,
+        today: today,
+        remainingToday: shortState.remainingToday,
+      );
+      final mascotTopShort = tester.getRect(find.byType(RecehMascot)).top;
+
+      // Tapping bubble must NOT expand hero details.
+      await tester.tap(find.text(shortCopy));
+      await tester.pump();
+      expect(find.text('Jatah awal Rp 88,8rb · Terpakai Rp 35rb'), findsNothing);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // Long message expands height downward while mascot top stays anchored.
+      await tester.pumpWidget(
+        _wrap(
+          HeroCard(
+            state: shortState,
+            celebration: longCelebration,
+            nextPayday: nextPayday,
+            today: today,
+            onRecordIncome: () {},
+            onEditPayday: () {},
+          ),
+          textScale: 1.3,
+          disableAnimations: true,
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final longTextWidget = tester.widget<Text>(
+        find.text(longCelebration.message),
+      );
+      expect(longTextWidget.overflow, isNot(TextOverflow.ellipsis));
+      expect(longTextWidget.maxLines, isNull);
+      expect(
+        tester.getRect(find.byType(RecehMascot)).top,
+        mascotTopShort,
+      );
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // Hero expand snaps instantly when disableAnimations is true.
+      await tester.tap(find.text('Rp 53,8rb'));
+      await tester.pump();
+      expect(find.text('Kiriman 1 Des'), findsOneWidget);
+      expect(find.byType(AnimatedSize), findsNothing);
+      expect(find.byType(AnimatedSwitcher), findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    },
+  );
 }
