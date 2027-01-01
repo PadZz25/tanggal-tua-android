@@ -207,6 +207,21 @@ String formatLastBackupLabel(String? lastExportAt, String currentToday) {
   return '$formatted ($diff hari lalu)';
 }
 
+String formatRelativeBackupAge(String? lastExportAt, String currentToday) {
+  if (lastExportAt == null || lastExportAt.length < 10) {
+    return 'Belum pernah';
+  }
+  final dateStr = lastExportAt.substring(0, 10);
+  if (!_isoDatePrefix.hasMatch(dateStr)) {
+    return 'Belum pernah';
+  }
+  final diff = daysBetween(dateStr, currentToday);
+  if (diff <= 0) {
+    return 'Hari ini';
+  }
+  return '$diff hari lalu';
+}
+
 Duration durationUntilNextMidnight(DateTime now) {
   final nextMidnight = DateTime(now.year, now.month, now.day + 1, 0, 0, 0, 50);
   final diff = nextMidnight.difference(now);

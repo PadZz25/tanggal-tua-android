@@ -133,6 +133,23 @@ void main() {
       );
     });
 
+    test('formatRelativeBackupAge handles null, invalid, today, future, and past dates', () {
+      expect(formatRelativeBackupAge(null, '2026-11-22'), 'Belum pernah');
+      expect(formatRelativeBackupAge('rusak', '2026-11-22'), 'Belum pernah');
+      expect(
+        formatRelativeBackupAge('2026-11-22T09:00:00Z', '2026-11-22'),
+        'Hari ini',
+      );
+      expect(
+        formatRelativeBackupAge('2026-11-25T09:00:00Z', '2026-11-22'),
+        'Hari ini',
+      );
+      expect(
+        formatRelativeBackupAge('2026-11-12T09:00:00Z', '2026-11-22'),
+        '10 hari lalu',
+      );
+    });
+
     test('durationUntilNextMidnight targets 00:00:00.050 with 1s floor', () {
       final nearMidnight = DateTime(2026, 11, 22, 23, 59, 55);
       expect(
