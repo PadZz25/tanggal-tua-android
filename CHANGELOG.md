@@ -4,6 +4,21 @@ All notable changes to Tanggal Tua Android are documented in this file.
 
 The format follows Keep a Changelog, and this project uses Semantic Versioning (`versionName+versionCode`).
 
+## [0.10.0] - 2027-01-01
+
+Tahap 2 desain ulang setelah paritas (Pengaturan): halaman utama `Pengaturan` diringkas menjadi daftar menu 2 grup (`Keuangan` dan `Aplikasi`) tanpa paragraf panjang maupun nominal/data pribadi, dengan 6 halaman detail 1 tingkat (`Jadwal kiriman`, `Saldo & batas`, `Template cepat`, `Tampilan`, `Pengingat`, `Cadangan & data`). `Ringkasan`, skema SQLite (`schemaVersion: 3`), dan format cadangan JSON/CSV (`schemaVersion: 2`) tidak diubah.
+
+### Added
+- Helper domain murni `formatRelativeBackupAge` di `lib/domain/dates.dart` beserta unit test di `test/domain/dates_test.dart` untuk label ringkas usia cadangan (`Belum pernah`, `Hari ini`, `N hari lalu`).
+- File `lib/features/settings/settings_detail_pages.dart` berisi 6 halaman detail 1 tingkat dengan kerangka bersama `_SettingsDetailScaffold` (tombol kembali bulat `44x44`, dismiss keyboard saat scroll, dan `AppToastOverlay` di tiap route aktif) serta tombol aksi responsif vertikal pada skala teks `>= 1.25x`.
+- Test navigasi baru di `test/widgets/navigation_bar_test.dart` (CTA `Atur kiriman berikutnya` langsung ke `Jadwal kiriman` dan shortcut/notifikasi menutup halaman detail via `popUntil(isFirst)`) serta perluasan `test/widgets/settings_screen_test.dart` untuk alur seluruh menu, skala `1.3x`, dan teks penjelasan `Batas Mode Tanggal Tua`.
+
+### Changed
+- Halaman utama `Pengaturan` (`lib/features/settings/settings_screen.dart`) menampilkan 6 menu ringkas dengan ikon, judul pendek, dan nilai 1 baris tanpa nominal (`Saldo & batas` tidak menampilkan nilai di daftar menu), serta footer ringkas bermaskot Receh (`Tanggal Tua · Versi 0.10.0`, tanpa nomor build) dan `Offline, hanya di perangkat ini.`.
+- Tautan `Atur kiriman berikutnya` dari `HeroCard` (`lib/features/home/home_screen.dart`) langsung membuka `PaydaySettingsPage` (`Jadwal kiriman`) sehingga tombol kembali langsung pulang ke `Beranda`.
+- Penjelasan `Batas Mode Tanggal Tua` diselaraskan dengan logika domain di `lib/domain/allowance.dart`: aktif saat jatah awal harian di bawah angka batas, atau sisa hari ini tinggal 20% atau kurang.
+- Peringatan aksi berisiko di `Cadangan & data` diperjelas: mode `Ganti semua` memakai aksen merah bata dengan peringatan langsung, berkas tidak terenkripsi tetap disebut, dialog `Ganti semua data?` dan panel konfirmasi inline `Hapus semua data` tetap utuh.
+
 ## [0.9.0] - 2027-01-01
 
 Tahap 1 desain ulang setelah paritas (Beranda): navigasi bawah diringkas menjadi 3 tab (`Beranda`, `Riwayat`, `Ringkasan`), `Pengaturan` dibuka lewat ikon gerigi di header Beranda, kartu utama lebih fokus pada satu angka besar dengan rincian saat diketuk, maskot Receh tinggal satu di Beranda dengan kotak selebar isi kartu yang hanya menganimasikan tinggi, tombol nominal menempel di atas kolom ketik dengan tombol `+` yang dipin di kanan, koreksi jenis/kategori interaktif diingat per frasa setelah kata umum dibuang, dan tombol form manual membawa seluruh draf yang sedang diketik.
