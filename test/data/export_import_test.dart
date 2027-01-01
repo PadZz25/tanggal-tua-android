@@ -382,4 +382,93 @@ void main() {
     expect(afterSuccess.lastExportAt, '2026-12-31T10:05:00Z');
     expect(afterSuccess.backupSnoozeUntil, isNull);
   });
+
+  test('exports schemaVersion 2 with optional keywordOverrides and round-trips merge/replace/legacy', () async {
+    await repo.upsertKeywordOverride(
+      phrase: 'matcha',
+      type: TransactionType.expense,
+      categoryId: 'cat-jajan',
+      updatedAt: '2027-01-01T08:00:00Z',
+    );
+
+    final rawExport = await exportToJson(db, nowIso: '2027-01-01T09:00:00Z');
+    final decoded = jsonDecode(rawExport) as Map<String, dynamic>;
+    expect(decoded['schemaVersion'], 2);
+    expect(decoded['keywordOverrides'], [
+      {
+        'phrase': 'matcha',
+        'type': 'expense',
+        'categoryId': 'cat-jajan',
+        'updatedAt': '2027-01-01T08:00:00Z',
+      },
+    ]);
+
+    // Merge skips existing phrase and inserts new phrase.
+    final mergePayload = jsonDecode(rawExport) as Map<String, dynamic>;
+    mergePayload['keywordOverrides'] = [
+      {
+        'phrase': 'matcha',
+        'type': 'expense',
+        'categoryId': 'cat-makan',
+        'updatedAt': '2027-01-02T08:00:00Z',
+      },
+      {
+        'phrase': 'ojol',
+        'type': 'income',
+        'categoryId': 'cat-gaji-freelance',
+        'updatedAt': '2027-01-02T09:00:00Z',
+      },
+    ];
+    await importFromJson(db, jsonEncode(mergePayload), ImportMode.merge);
+    final afterMerge = {
+      for (final k in await repo.getAllKeywordOverrides()) k.phrase: k,
+    };
+    expect(afterMerge.length, 2);
+    expect(afterMerge['matcha']!.categoryId, 'cat-jajan');
+    expect(afterMerge['ojol']!.type, TransactionType.income);
+
+    // Legacy v2 backup without keywordOverrides imports cleanly on merge (keeps existing) and replace (clears).
+    final legacyV2 = jsonDecode(rawExport) as Map<String, dynamic>;
+    legacyV2.remove('keywordOverrides');
+    await importFromJson(db, jsonEncode(legacyV2), ImportMode.merge);
+    expect((await repo.getAllKeywordOverrides()).length, 2);
+
+    await importFromJson(db, jsonEncode(legacyV2), ImportMode.replace);
+    expect(await repo.getAllKeywordOverrides(), isEmpty);
+
+    // Replace restores overrides from backup.
+    await importFromJson(db, rawExport, ImportMode.replace);
+    expect((await repo.getAllKeywordOverrides()).single.phrase, 'matcha');
+
+    // Invalid override rejects whole import without touching DB.
+    final invalidOverride = jsonDecode(rawExport) as Map<String, dynamic>;
+    invalidOverride['keywordOverrides'] = [
+      {
+        'phrase': 'bad',
+        'type': 'adjustment',
+        'categoryId': 'cat-jajan',
+        'updatedAt': '2027-01-01T08:00:00Z',
+      },
+    ];
+    expect(
+      () => importFromJson(db, jsonEncode(invalidOverride), ImportMode.replace),
+      throwsFormatException,
+    );
+    expect((await repo.getAllKeywordOverrides()).single.phrase, 'matcha');
+
+    final systemCatOverride = jsonDecode(rawExport) as Map<String, dynamic>;
+    systemCatOverride['keywordOverrides'] = [
+      {
+        'phrase': 'tabung',
+        'type': 'expense',
+        'categoryId': 'cat-tabungan',
+        'updatedAt': '2027-01-01T08:00:00Z',
+      },
+    ];
+    expect(
+      () => importFromJson(db, jsonEncode(systemCatOverride), ImportMode.replace),
+      throwsFormatException,
+    );
+    expect((await repo.getAllKeywordOverrides()).single.phrase, 'matcha');
+  });
 }

@@ -119,6 +119,24 @@ BudgetRecord mapBudget(Budget row) {
   );
 }
 
+KeywordOverrideRecord mapKeywordOverride(KeywordOverride row) {
+  return KeywordOverrideRecord(
+    phrase: row.phrase,
+    type: TransactionType.values.byName(row.type),
+    categoryId: row.categoryId,
+    updatedAt: row.updatedAt,
+  );
+}
+
+KeywordOverridesCompanion keywordOverrideToCompanion(KeywordOverrideRecord r) {
+  return KeywordOverridesCompanion.insert(
+    phrase: r.phrase,
+    type: r.type.name,
+    categoryId: r.categoryId,
+    updatedAt: r.updatedAt,
+  );
+}
+
 TransactionsCompanion transactionToCompanion(TransactionRecord tx) {
   return TransactionsCompanion.insert(
     id: tx.id,
@@ -1204,6 +1222,69 @@ class TanggalTuaRepository {
     return rows.map(mapTransaction).toList();
   }
 
+  Stream<List<KeywordOverrideRecord>> watchAllKeywordOverrides() {
+    return (db.select(db.keywordOverrides)
+          ..orderBy([(k) => OrderingTerm.desc(k.updatedAt)]))
+        .watch()
+        .map((rows) => rows.map(mapKeywordOverride).toList());
+  }
+
+  Future<List<KeywordOverrideRecord>> getAllKeywordOverrides() async {
+    final rows = await (db.select(db.keywordOverrides)
+          ..orderBy([(k) => OrderingTerm.desc(k.updatedAt)]))
+        .get();
+    return rows.map(mapKeywordOverride).toList();
+  }
+
+  Future<KeywordOverrideRecord?> getKeywordOverride(String phrase) async {
+    final row = await (db.select(
+      db.keywordOverrides,
+    )..where((k) => k.phrase.equals(phrase))).getSingleOrNull();
+    return row == null ? null : mapKeywordOverride(row);
+  }
+
+  Future<KeywordOverrideRecord> upsertKeywordOverride({
+    required String phrase,
+    required TransactionType type,
+    required String categoryId,
+    String? updatedAt,
+  }) async {
+    final cleanPhrase = phrase.trim();
+    if (cleanPhrase.isEmpty || cleanPhrase.length > 80) {
+      throw ArgumentError('Frasa koreksi tidak valid.');
+    }
+    if (type != TransactionType.expense && type != TransactionType.income) {
+      throw ArgumentError('Jenis koreksi harus keluar atau masuk.');
+    }
+    if (categoryId.isEmpty ||
+        categoryId == systemCategorySavingId ||
+        categoryId == systemCategoryWithdrawId) {
+      throw ArgumentError('Kategori koreksi tidak valid.');
+    }
+    final record = KeywordOverrideRecord(
+      phrase: cleanPhrase,
+      type: type,
+      categoryId: categoryId,
+      updatedAt: updatedAt ?? DateTime.now().toIso8601String(),
+    );
+    await db
+        .into(db.keywordOverrides)
+        .insertOnConflictUpdate(keywordOverrideToCompanion(record));
+    return record;
+  }
+
+  Future<void> restoreKeywordOverride(KeywordOverrideRecord record) async {
+    await db
+        .into(db.keywordOverrides)
+        .insertOnConflictUpdate(keywordOverrideToCompanion(record));
+  }
+
+  Future<void> deleteKeywordOverride(String phrase) async {
+    await (db.delete(
+      db.keywordOverrides,
+    )..where((k) => k.phrase.equals(phrase))).go();
+  }
+
   Future<void> resetAllData([String? currentToday]) async {
     await db.transaction(() async {
       await db.delete(db.transactions).go();
@@ -1213,6 +1294,7 @@ class TanggalTuaRepository {
       await db.delete(db.goals).go();
       await db.delete(db.dayMarks).go();
       await db.delete(db.budgets).go();
+      await db.delete(db.keywordOverrides).go();
     });
     await ensureSeeded(db, currentToday: currentToday);
   }

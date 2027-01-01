@@ -116,6 +116,16 @@ class Budgets extends Table {
   Set<Column<Object>> get primaryKey => {categoryId};
 }
 
+class KeywordOverrides extends Table {
+  TextColumn get phrase => text()();
+  TextColumn get type => text()();
+  TextColumn get categoryId => text()();
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {phrase};
+}
+
 @DriftDatabase(
   tables: [
     Transactions,
@@ -125,6 +135,7 @@ class Budgets extends Table {
     Goals,
     DayMarks,
     Budgets,
+    KeywordOverrides,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -132,7 +143,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'tanggal_tua_db'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -141,6 +152,9 @@ class AppDatabase extends _$AppDatabase {
       if (from < 2) {
         await m.createIndex(idxTransactionsDateOccurred);
         await m.createIndex(idxTransactionsTypeDate);
+      }
+      if (from < 3) {
+        await m.createTable(keywordOverrides);
       }
     },
     beforeOpen: (details) async {

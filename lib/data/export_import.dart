@@ -44,6 +44,7 @@ Future<String> exportToJson(
   final goals = await repo.getAllGoals();
   final dayMarks = await repo.getAllDayMarks();
   final budgets = await repo.getAllBudgets();
+  final keywordOverrides = await repo.getAllKeywordOverrides();
 
   final payload = <String, dynamic>{
     'app': 'tanggal-tua',
@@ -143,6 +144,16 @@ Future<String> exportToJson(
             'amount': b.amount,
             'createdAt': b.createdAt,
             'updatedAt': b.updatedAt,
+          },
+        )
+        .toList(),
+    'keywordOverrides': keywordOverrides
+        .map(
+          (k) => {
+            'phrase': k.phrase,
+            'type': k.type.name,
+            'categoryId': k.categoryId,
+            'updatedAt': k.updatedAt,
           },
         )
         .toList(),
@@ -480,6 +491,28 @@ BudgetRecord _parseBudget(Map<String, dynamic> map) {
   );
 }
 
+KeywordOverrideRecord _parseKeywordOverride(Map<String, dynamic> map) {
+  final phrase = _reqNonEmptyString(map, 'phrase').trim();
+  if (phrase.isEmpty || phrase.length > 80) _invalidBackup();
+  final type = _reqEnum(map, 'type', TransactionType.values);
+  if (type != TransactionType.expense && type != TransactionType.income) {
+    _invalidBackup();
+  }
+  final categoryId = _reqNonEmptyString(map, 'categoryId');
+  if (categoryId == systemCategorySavingId ||
+      categoryId == systemCategoryWithdrawId) {
+    _invalidBackup();
+  }
+  final updatedAt = _reqNonEmptyString(map, 'updatedAt');
+
+  return KeywordOverrideRecord(
+    phrase: phrase,
+    type: type,
+    categoryId: categoryId,
+    updatedAt: updatedAt,
+  );
+}
+
 Future<int> importFromJson(
   AppDatabase db,
   String rawJson,
@@ -515,6 +548,10 @@ Future<int> importFromJson(
   final budgets = _asMapList(root['budgets'], optional: true)
       .map(_parseBudget)
       .toList();
+  final keywordOverrides = _asMapList(
+    root['keywordOverrides'],
+    optional: true,
+  ).map(_parseKeywordOverride).toList();
 
   var importedTransactions = 0;
 
@@ -527,6 +564,7 @@ Future<int> importFromJson(
       await db.delete(db.goals).go();
       await db.delete(db.dayMarks).go();
       await db.delete(db.budgets).go();
+      await db.delete(db.keywordOverrides).go();
 
       await db.into(db.settingsEntries).insert(settingsToCompanion(settings));
       await db.batch((batch) {
@@ -597,6 +635,12 @@ Future<int> importFromJson(
                 .toList(),
           );
         }
+        if (keywordOverrides.isNotEmpty) {
+          batch.insertAllOnConflictUpdate(
+            db.keywordOverrides,
+            keywordOverrides.map(keywordOverrideToCompanion).toList(),
+          );
+        }
       });
       importedTransactions = transactions.length;
     } else {
@@ -624,6 +668,9 @@ Future<int> importFromJson(
       final existingBudgetCats = (await repo.getAllBudgets())
           .map((b) => b.categoryId)
           .toSet();
+      final existingOverridePhrases = (await repo.getAllKeywordOverrides())
+          .map((k) => k.phrase)
+          .toSet();
 
       final newCats = categories.where((c) => !existingCatIds.contains(c.id));
       final newTpls = templates.where((t) => !existingTplIds.contains(t.id));
@@ -636,6 +683,9 @@ Future<int> importFromJson(
       );
       final newBudgets = budgets.where(
         (b) => !existingBudgetCats.contains(b.categoryId),
+      );
+      final newOverrides = keywordOverrides.where(
+        (k) => !existingOverridePhrases.contains(k.phrase),
       );
 
       await db.batch((batch) {
@@ -704,6 +754,12 @@ Future<int> importFromJson(
                   ),
                 )
                 .toList(),
+          );
+        }
+        if (newOverrides.isNotEmpty) {
+          batch.insertAll(
+            db.keywordOverrides,
+            newOverrides.map(keywordOverrideToCompanion).toList(),
           );
         }
       });

@@ -149,7 +149,7 @@ class ActiveTabNotifier extends Notifier<int> {
   @override
   int build() => 0;
 
-  void setTab(int index) => state = index;
+  void setTab(int index) => state = index.clamp(0, 2);
 }
 
 class AppToastData {
@@ -352,6 +352,12 @@ final settingsProvider = StreamProvider<AppSettings?>((ref) {
 
 final categoriesProvider = StreamProvider<List<CategoryRecord>>((ref) {
   return ref.watch(repositoryProvider).watchAllCategories();
+});
+
+final keywordOverridesProvider = StreamProvider<List<KeywordOverrideRecord>>((
+  ref,
+) {
+  return ref.watch(repositoryProvider).watchAllKeywordOverrides();
 });
 
 final categoryMapProvider = Provider<Map<String, CategoryRecord>>((ref) {
