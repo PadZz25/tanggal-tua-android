@@ -4,6 +4,27 @@ All notable changes to Tanggal Tua Android are documented in this file.
 
 The format follows Keep a Changelog, and this project uses Semantic Versioning (`versionName+versionCode`).
 
+## [0.9.0] - 2027-01-01
+
+Tahap 1 desain ulang setelah paritas (Beranda): navigasi bawah diringkas menjadi 3 tab (`Beranda`, `Riwayat`, `Ringkasan`), `Pengaturan` dibuka lewat ikon gerigi di header Beranda, kartu utama lebih fokus pada satu angka besar dengan rincian saat diketuk, maskot Receh tinggal satu di Beranda dengan kotak selebar isi kartu yang hanya menganimasikan tinggi, tombol nominal menempel di atas kolom ketik dengan tombol `+` yang dipin di kanan, koreksi jenis/kategori interaktif diingat per frasa setelah kata umum dibuang, dan tombol form manual membawa seluruh draf yang sedang diketik.
+
+### Added
+- Logika domain murni `lib/domain/parser/keyword_overrides.dart` (`overrideStopwords`, `extractOverridePhrase`, `matchKeywordOverride`) dan perluasan `parse_quick_add.dart` (`overrides`, `matchCategoryForType`, `extractQuickAddDraft`, `phraseCandidate`, `hasUserNote`): prioritas awalan `+` eksplisit, koreksi pengguna (frasa utuh terpanjang lalu terbaru), lalu aturan kata kunci bawaan.
+- Tabel Drift `keyword_overrides` (`schemaVersion` SQLite naik `2` ke `3` dengan migrasi aman tanpa menghapus data lama) dan CRUD di `TanggalTuaRepository` plus `keywordOverridesProvider`.
+- Field opsional `keywordOverrides` pada ekspor/impor JSON (mode `merge` dan `replace`) dengan `schemaVersion` berkas cadangan tetap `2` agar tetap diterima web `1.1.0` dan tetap menerima berkas lama tanpa field tersebut.
+- Chip koreksi `Keluar`/`Masuk` dan pemilih kategori 3 kolom saat nominal valid terdeteksi di `QuickAddBar`, menggantikan sementara chip nominal. Koreksi ikut tersimpan saat transaksi dikirim dan ikut batal saat pengguna menekan `Batalkan`.
+- Tombol ikon form manual di sisi kiri kolom ketik yang membawa teks, nominal, jenis, dan kategori yang sedang diketik ke `TransactionSheet`, lalu membersihkan kolom ketik hanya bila transaksi berhasil disimpan.
+- Unit & widget test baru: `test/domain/keyword_overrides_test.dart`, pengujian migrasi `v2` ke `v3` di `test/data/migration_test.dart`, pengujian ekspor/impor `keywordOverrides` dan berkas lama di `test/data/export_import_test.dart`, serta pembaruan `navigation_bar_test`, `hero_card_test`, `quick_add_bar_test`, `quick_chips_test`, `today_list_test`, `goals_integration_test`, `budgets_integration_test`, dan `widget_test`.
+
+### Changed
+- Navigasi bawah disederhanakan dari 4 tab menjadi 3 tab (`Beranda`, `Riwayat`, `Ringkasan`). `Pengaturan` menjadi route terpisah dengan tombol `Kembali` dan `AppToastOverlay` sendiri.
+- Header Beranda menghapus ikon koin dan mengganti tombol `+` dengan ikon gerigi menuju `Pengaturan`. `onEditPayday` di `HeroCard` ikut membuka route `Pengaturan`.
+- `HeroCard` menampilkan satu angka besar (`Jatah hari ini`), satu baris ringkas (`Sisa uang ... · N hari lagi`), dan chevron lipat. Rincian (`Jatah awal`, `Terpakai`, `Kiriman`, dan progress bar) muncul saat kartu diketuk.
+- Kotak maskot Receh tetap selebar isi kartu dengan padding lebih ringkas (`8/6/12/6`) dan maskot `46 dp` tertambat di kiri atas. Teks pendek sejajar tengah, teks panjang tumbuh ke bawah tanpa titik tiga, tinggi beranimasi `220 ms`, dan teks crossfade `200 ms`. Keduanya dilewati penuh (`AnimatedSize`/`AnimatedSwitcher` tidak dipasang) saat `Remove animations` aktif agar tidak ada frame animasi maupun mutasi layout.
+- Menghapus judul `"Catat cepat"`, baris `Target` di Beranda (tetap tersedia di `Ringkasan`), dan maskot kedua pada state kosong `Hari ini`.
+- `QuickChips` menempel langsung di atas kolom ketik dengan area geser horizontal bergradasi tepi kanan yang ringan dan tombol `+` dipin di kanan agar tidak pernah terpotong.
+- `AppToastOverlay` di Beranda dinaikkan ke `bottomOffset: 138` agar tetap berada di atas `QuickAddBar` yang menempel dengan baris chip.
+
 ## [0.8.0] - 2026-12-31
 
 Rilis paritas akhir (`PA-11`, `PA-12`, layar pemulihan DB, dan perbaikan `lastExportAt`): pengingat harian lokal Android tanpa izin exact alarm (`flutter_local_notifications` mode inexact dengan penjadwalan slot mingguan agar lewati hari ini saat sudah mencatat dan tetap berjalan tanpa membuka app), prioritas banner tunggal di Beranda (`payday > reminder > budget > backup`), banner cadangan 30 hari, shortcut launcher statis (`Catat` dan `Ringkasan`), layar `LoadFailureScreen` dengan cadangan darurat `.sqlite` aman WAL (`VACUUM INTO`), serta perbaikan `lastExportAt` agar hanya diperbarui saat ekspor benar-benar berhasil.
